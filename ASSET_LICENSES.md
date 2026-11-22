@@ -136,3 +136,38 @@ Every bundled audio, texture, SFX, and hardware visual asset in **Mixtape** must
 | `part_pioneer_toggle_row_front.jpg` | Straight-on row of metal audio levers | Modular switch row | Curated photo (Pinterest) | PROVISIONAL | Yes |
 | `texture_walnut_wood_natural.jpg` | Natural grain American walnut wood veneer | Side cheek texture | Curated photo (Pinterest) | PROVISIONAL | Yes |
 | `texture_walnut_wood_dark_hd.jpg` | Oiled dark walnut grain texture | Cabinet texture | Curated photo (Pinterest) | PROVISIONAL | Yes |
+
+### Wave 3 — Flat-Screen TV (`assets/mediums/flat_screen_tv/`)
+
+| File | Description | Layer Role | Source / Provenance | License Status | Unbranded |
+|---|---|---|---|---|---|
+| `tv_hdtv_body.jpg` | Late-2000s glossy widescreen HDTV panel | TV casing base plate | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `tv_display_panel.jpg` | Active 16:9 LCD display area plate | Screen canvas plate | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `tv_remote_hdtv.jpg` | Infrared HDTV remote control | Remote control flatlay | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `tv_remote_white.jpg` | White tactile media remote control | Remote option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `tv_remote_black_cutout.png` | Transparent cutout of black TV remote | Interactive remote layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `tv_remote_white_cutout.png` | Transparent cutout of white TV remote | Interactive remote layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+
+### Wave 3 — Music TV Channel (`assets/mediums/music_tv/`)
+
+| File | Description | Layer Role | Source / Provenance | License Status | Unbranded |
+|---|---|---|---|---|---|
+| `smpte_color_bars.jpg` | Authentic SMPTE broadcast calibration bars | Broadcast standby signal | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `pvm_broadcast_monitor.jpg` | Studio CRT broadcast video monitor | Monitor chassis base | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `sony_pvm_frame.jpg` | Production monitor chassis with control buttons | Front bezel plate | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `music_tv_broadcast_plate.jpg` | High-definition music broadcast frame | Screen presentation plate | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `retro_pop_tv.jpg` | Vintage pop music television graphic plate | Screen graphic backdrop | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `mtv_retro_plate.jpg` | Classic music television broadcast plate | Broadcast aesthetic plate | Curated photo (Pinterest) | PROVISIONAL | Yes |
+
+### Wave 3 — Karaoke System (`assets/mediums/karaoke_system/`)
+
+| File | Description | Layer Role | Source / Provenance | License Status | Unbranded |
+|---|---|---|---|---|---|
+| `shure_mic_authentic.jpg` | Authentic Shure SM58 dynamic microphone | Stage microphone asset | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `mic_cutout_clean.png` | High-definition transparent dynamic vocal mic | Foreground mic layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `retro_mic_stand.png` | Vintage metal microphone on desk stand | Desk mic stand layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `karaoke_party_deck.jpg` | Home karaoke party unit with speaker & dual mics | Chassis base plate | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `karaoke_cube_unit.jpg` | Tabletop compact karaoke party box | Party box base plate | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `echo_knob_plate.jpg` | Knurled aluminum audio mixer potentiometer dial | Knob texture plate | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `echo_rotary_knob.png` | Antialiased transparent cutout of rotary echo knob | Interactive rotary dial | Curated photo (Pinterest) | PROVISIONAL | Yes |
+

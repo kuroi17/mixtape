@@ -25,10 +25,10 @@ class MediumHubScreen extends ConsumerWidget {
     WidgetRef ref,
     MediumDefinition medium,
   ) async {
+    final navigator = Navigator.of(context);
     ref.read(sfxHapticsProvider).trigger(TactileEvent.heavySwitch);
     await ref.read(appSettingsControllerProvider).selectMedium(medium.id);
-    if (!context.mounted) return;
-    await Navigator.of(context).push(
+    await navigator.push(
       MaterialPageRoute<void>(
         builder: (_) => MediumStageHost(mediumId: medium.id),
       ),

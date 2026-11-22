@@ -79,6 +79,9 @@ flutter:
     - assets/mediums/radio_boombox/
     - assets/mediums/crt_tv/
     - assets/mediums/audio_amplifier/
+    - assets/mediums/flat_screen_tv/
+    - assets/mediums/music_tv/
+    - assets/mediums/karaoke_system/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
