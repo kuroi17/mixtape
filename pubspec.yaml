@@ -68,6 +68,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - ASSET_LICENSES.md
     - assets/demo_tracks/
     - assets/sfx/
     - assets/textures/
