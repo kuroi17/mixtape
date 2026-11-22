@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
+import 'package:mixtape/mediums/cassette_player/cassette_player_medium.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
 import 'package:mixtape/mediums/medium_stage_stub.dart';
+import 'package:mixtape/mediums/vinyl_player/vinyl_player_medium.dart';
+import 'package:mixtape/mediums/y2k_player/y2k_player_medium.dart';
 
 /// Central registry for all 10 physical music mediums in Mixtape.
 /// Every medium shares the same local library and 3-bus DSP engine while
@@ -12,49 +15,10 @@ class MediumRegistry {
   static const String defaultMediumId = 'y2k_player';
 
   static const List<MediumDefinition> all = [
-    // Wave 1 — Flagship Validation (Phase 4)
-    BlueprintMediumDefinition(
-      id: 'y2k_player',
-      name: 'Y2K MP3 Player',
-      eraLabel: '2002–2007',
-      shortDescription:
-          'Brushed pocket music player with click-wheel and dot-matrix LCD.',
-      audioCharacterLabel: 'Portable DAC · Crisp early-2000s roll-off',
-      wave: MediumWave.wave1,
-      icon: Icons.smartphone,
-      accentColor: Color(0xFF39A7FF),
-      defaultDspProfile: DspPresets.y2kPlayer,
-      portraitLayoutHint: 'Upright click-wheel & pocket LCD',
-      landscapeLayoutHint: 'Docked wide spectrum & thumb wheel',
-    ),
-    BlueprintMediumDefinition(
-      id: 'vinyl_player',
-      name: 'Vinyl Turntable',
-      eraLabel: 'Analog Hi-Fi',
-      shortDescription:
-          'Top-down wood-plinth turntable with spinning platter and tonearm.',
-      audioCharacterLabel: 'Warm analog low-mid · Gentle crackle',
-      wave: MediumWave.wave1,
-      icon: Icons.album,
-      accentColor: Color(0xFFE08A3C),
-      defaultDspProfile: DspPresets.vinyl,
-      portraitLayoutHint: 'Platter centerpiece & sleeve strip',
-      landscapeLayoutHint: 'Full studio turntable deck & pitch fader',
-    ),
-    BlueprintMediumDefinition(
-      id: 'cassette_player',
-      name: 'Cassette Deck',
-      eraLabel: '1980s–1990s',
-      shortDescription:
-          'Dual-reel magnetic tape window with chunky mechanical transport keys.',
-      audioCharacterLabel: 'Tape saturation · Wow/flutter · Soft hiss',
-      wave: MediumWave.wave1,
-      icon: Icons.voicemail,
-      accentColor: Color(0xFFF2B632),
-      defaultDspProfile: DspPresets.cassette,
-      portraitLayoutHint: 'Vertical Walkman window & piano keys',
-      landscapeLayoutHint: 'Full-width tape window & counter deck',
-    ),
+    // Wave 1 — Flagship Validation (Phase 4 — Full Real-Asset Hardware UIs)
+    Y2kPlayerMedium(),
+    VinylPlayerMedium(),
+    CassettePlayerMedium(),
 
     // Wave 2 — Console, Radio, CRT & Hi-Fi (Phase 5)
     BlueprintMediumDefinition(

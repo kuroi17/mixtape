@@ -24,5 +24,10 @@ void main() {
       final fallback = MediumRegistry.byId('non_existent_medium');
       expect(fallback.id, MediumRegistry.defaultMediumId);
     });
+
+    test('Wave 1 flagship mediums expose full custom hardware UIs', () {
+      final wave1 = MediumRegistry.byWave(MediumWave.wave1);
+      expect(wave1.every((m) => m.hasCustomHardwareUi), isTrue);
+    });
   });
 }

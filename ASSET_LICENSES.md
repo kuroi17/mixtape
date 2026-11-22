@@ -35,4 +35,33 @@ Every bundled audio, texture, SFX, and hardware visual asset in **Mixtape** must
 
 ## Medium Hardware Visual Plates (`assets/mediums/`)
 
-*(Populated per wave in Phases 4, 5, and 6 — every added image must be logged here with provenance and unbranded confirmation.)*
+> [!IMPORTANT]
+> Wave 1 hardware photographic plates currently marked **PROVISIONAL (Pinterest-sourced)** are strictly for local engineering and UI validation during development. Before **Phase 8 (Google Play Store)** and **Phase 9 (Public GitHub Open Source)**, every provisional file must be swapped 1-to-1 with a verified CC0 / Public Domain / Wikimedia Commons / original photograph. All real-world brand logos (`Apple`, `Technics`, `Audio-Technica`, `SONY`, etc.) have been stripped/excluded.
+
+### Wave 1 — Y2K MP3 Player (`assets/mediums/y2k_player/`)
+
+| File | Description | Source / Provenance | License Status | Unbranded |
+|---|---|---|---|---|
+| `mp3_body.png` | Straight-on brushed/bead-blasted pocket MP3 player chassis cutout | User-curated photo (Pinterest) — alpha-trimmed | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes (zero logos) |
+| `wheel_ring.png` | Tactile white/silver click-wheel circular cutout for landscape dock | User-curated photo (Pinterest) — circular alpha-cut | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes (zero logos) |
+| `brushed_metal.jpg` | Real brushed aluminum metallic plate texture | User-curated texture (Pinterest) | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes |
+| `anodized_grain.jpg` | Bead-blasted anodized aluminum finish texture | User-curated texture (Pinterest) | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes |
+
+### Wave 1 — Vinyl Turntable (`assets/mediums/vinyl_player/`)
+
+| File | Description | Source / Provenance | License Status | Unbranded |
+|---|---|---|---|---|
+| `plinth_wood.jpg` | Top-down walnut wood turntable plinth surface | User-curated photo (Pinterest) — cropped unbranded | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes (zero logos) |
+| `plinth_silver.png` | Top-down machined brushed-aluminum studio turntable chassis | User-curated photo (Pinterest) — alpha-trimmed | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes (zero logos) |
+| `vinyl_disc.png` | Top-down grooved black vinyl record circular cutout | User-curated photo (Pinterest) — circular alpha-cut | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes (dynamic album art center) |
+| `tonearm_wood.png` | Top-down matte carbon straight tonearm cutout | User-curated photo (Pinterest) — true RGBA cutout | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes (zero logos) |
+| `tonearm_silver.png` | Top-down chrome S-shaped studio tonearm cutout | User-curated photo (Pinterest) — true RGBA cutout | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes (zero logos) |
+
+### Wave 1 — Cassette Deck (`assets/mediums/cassette_player/`)
+
+| File | Description | Source / Provenance | License Status | Unbranded |
+|---|---|---|---|---|
+| `cassette_shell.png` | Straight-on clear plastic audio cassette shell with punched spool windows | User-curated photo (Pinterest) — alpha-cutout | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes (zero logos) |
+| `tape_spool.png` | Real 6-tooth cassette reel hub cog cutout | User-curated photo (Pinterest) — circular alpha-cut | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes |
+| `deck_dark_metal.jpg` | Brushed dark gunmetal tape-deck faceplate texture | User-curated texture (Pinterest) | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes |
+| `deck_silver_metal.jpg` | Brushed silver aluminum tape-deck faceplate texture | User-curated texture (Pinterest) | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes |
