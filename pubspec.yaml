@@ -75,6 +75,10 @@ flutter:
     - assets/mediums/y2k_player/
     - assets/mediums/vinyl_player/
     - assets/mediums/cassette_player/
+    - assets/mediums/car_stereo/
+    - assets/mediums/radio_boombox/
+    - assets/mediums/crt_tv/
+    - assets/mediums/audio_amplifier/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

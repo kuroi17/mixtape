@@ -65,3 +65,74 @@ Every bundled audio, texture, SFX, and hardware visual asset in **Mixtape** must
 | `tape_spool.png` | Real 6-tooth cassette reel hub cog cutout | User-curated photo (Pinterest) — circular alpha-cut | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes |
 | `deck_dark_metal.jpg` | Brushed dark gunmetal tape-deck faceplate texture | User-curated texture (Pinterest) | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes |
 | `deck_silver_metal.jpg` | Brushed silver aluminum tape-deck faceplate texture | User-curated texture (Pinterest) | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes |
+
+---
+
+## Wave 2 Medium Hardware Visual Plates (`assets/mediums/`)
+
+### Wave 2 — Car Stereo Head Unit (`assets/mediums/car_stereo/`)
+
+| File | Description | Layer Role | Source / Provenance | License Status | Unbranded |
+|---|---|---|---|---|---|
+| `headunit_jdm_blue_dial.jpg` | Late-90s single-DIN JDM illuminated headunit | Chassis base option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `headunit_jdm_wide_vfd.jpg` | Wide dot-matrix VFD display & button row | Display & presets base | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `headunit_alpine_green_presets.jpg` | Classic square tactile preset keys | Button row option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `headunit_pioneer_blue_ring.jpg` | Circular illuminated encoder bezel | Rotary dial halo | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `headunit_pioneer_dolphin_vfd.jpg` | Classic animated graphic VFD panel | VFD screen window option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `headunit_pioneer_dual_dial.jpg` | Twin-knob volume/balance layout | Dual rotary layout option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `headunit_panasonic_dotmatrix.jpg` | Matrix OLED/VFD track text area | Screen bezel option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `headunit_alpine_classic_black.jpg` | Matte black DIN plate with preset buttons | Chassis plate option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `rotary_knob_black_line.jpg` | Machined black volume dial with indicator groove | Modular rotating knob layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `rotary_knob_knurled_triangle.jpg` | Knurled perimeter dial with triangle notch | Modular rotating knob layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `rotary_knob_matte_stepped.webp` | Stepped cylindrical volume encoder | Modular rotating knob layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `texture_dark_gunmetal_brushed.jpg` | Brushed dark metallic surface texture | Faceplate skin | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `texture_radial_spun_metal_cap.jpg` | Spun radial aluminum dial cap | Knob center texture | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `texture_satin_dark_aluminum.jpg` | Satin anodized chassis texture | Chassis bezel | Curated photo (Pinterest) | PROVISIONAL | Yes |
+
+### Wave 2 — FM/AM Radio Boombox (`assets/mediums/radio_boombox/`)
+
+| File | Description | Layer Role | Source / Provenance | License Status | Unbranded |
+|---|---|---|---|---|---|
+| `boombox_silver_classic_front.jpg` | Twin-speaker silver classic boombox | Full chassis base option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `boombox_silver_black_grilles.jpg` | Silver cabinet with circular mesh cutouts | Grille layout option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `boombox_silver_dual_vu_scale.jpg` | Front face with dual needle meters & tuner scale | Faceplate option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `boombox_silver_teal_dial.jpg` | Illuminated retro frequency dial | Tuner window option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `tuner_scale_black_amber_needle.jpg` | Horizontal kHz/MHz scale with amber needle | Frequency scale base | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `tuner_scale_green_red_needle.jpg` | Backlit radio scale with red frequency needle | Moving needle / tuner scale | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `tuner_scale_amber_cyan_hd.jpg` | High-res 5K retro glowing tuner scale | Ultra-crisp tuner window | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `speaker_woofer_cone_option1.jpg` | Paper cone woofer with dust cap | Pulsing bass driver layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `speaker_woofer_coaxial_option2.jpg` | Coaxial twin-cone speaker element | Pulsing bass driver layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `speaker_woofer_cone_hd_option3.jpg` | High-definition ribbed speaker cone | Pulsing bass driver layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `texture_speaker_grille_black_mesh.jpg` | Micro-perforated acoustic steel mesh | Speaker overlay mask | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `texture_speaker_grille_metal.jpg` | Machined wire grille pattern | Speaker overlay mask | Curated photo (Pinterest) | PROVISIONAL | Yes |
+
+### Wave 2 — CRT Television (`assets/mediums/crt_tv/`)
+
+| File | Description | Layer Role | Source / Provenance | License Status | Unbranded |
+|---|---|---|---|---|---|
+| `crt_body_90s_charcoal_front.jpg` | 90s curved glass CRT monitor casing | Bezel chassis base | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `crt_body_90s_speaker_grille.png` | Bottom speaker grille & tactile power switch | Lower chin panel | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `crt_body_90s_trinitron_dark.jpg` | Dark cylindrical CRT housing with OSD badge | TV frame base | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `crt_body_studio_pvm_knobs.jpg` | Broadcast PVM monitor with rotary controls | Studio TV frame option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `tv_remote_90s_silver_flatlay.jpg` | Tactile silver infrared TV remote control | Remote control accessory | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `tv_remote_90s_black_flatlay.jpg` | Classic 90s rubber-button remote | Remote control accessory | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `tv_remote_90s_black_cutout.png` | Clean transparent cutout of 90s remote | Interactive remote layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+
+### Wave 2 — Vintage Hi-Fi Audio Amplifier (`assets/mediums/audio_amplifier/`)
+
+| File | Description | Layer Role | Source / Provenance | License Status | Unbranded |
+|---|---|---|---|---|---|
+| `amp_front_pioneer_sa8500_4k.jpg` | 4K silver brushed aluminum faceplate | Amplifier chassis base | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `amp_front_pioneer_sa8800_4k.jpg` | 4K dual VU meter silver amplifier faceplate | Amplifier chassis base | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `amp_front_marantz_1180dc_4k.jpg` | 4K symmetrical Marantz layout with sliders/dials | Amplifier chassis base | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `amp_front_walnut_cheeks.jpg` | Warm walnut wood case & cheeks | Wooden outer cabinet | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `amp_detail_blue_vu_knobs_walnut.jpg` | Close-up lighted meters with tone controls | Visual reference | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `vu_meter_warm_amber_single.jpg` | Backlit incandescent amber VU meter dial | Dynamic meter face | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `vu_meter_silver_dual_amber.jpg` | Dual stereo L/R analog VU meter pair | Dual meter face | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `vu_meter_dark_watts_amber.jpg` | Black watt-scale meter with illuminated needle | Watt-meter face option | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `part_silver_knob_and_toggle_front.jpg` | Machined aluminum knob and bat-toggle | Modular switch layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `part_pioneer_knobs_toggles_hd.jpg` | Fluted tone knobs & metal flip levers | Modular switch layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `part_pioneer_power_toggle_eq_hd.jpg` | High-res paddle switch & tone potentiometers | Modular switch layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `part_pioneer_toggle_row_front.jpg` | Straight-on row of metal audio levers | Modular switch row | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `texture_walnut_wood_natural.jpg` | Natural grain American walnut wood veneer | Side cheek texture | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `texture_walnut_wood_dark_hd.jpg` | Oiled dark walnut grain texture | Cabinet texture | Curated photo (Pinterest) | PROVISIONAL | Yes |
