@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:mixtape/core/audio/audio_engine.dart';
 import 'package:mixtape/core/audio/audio_track.dart';
 import 'package:mixtape/core/library/db/library_models.dart';
@@ -38,6 +39,25 @@ class LibraryController {
   Stream<LibraryState> get stream => _stateController.stream;
 
   Future<void> init() async {
+    if (kIsWeb) {
+      final onboardingDone = prefs.getBool(_onboardingDoneKey) ?? true;
+      _emit(
+        _state.copyWith(
+          onboardingCompleted: onboardingDone,
+          hasAudioPermission: true,
+          tracks: DemoSeeder.factoryDemoTracks,
+        ),
+      );
+      if (audioEngine.snapshot.queue.isEmpty && _state.tracks.isNotEmpty) {
+        await audioEngine.setQueue(
+          _state.tracks,
+          startIndex: 0,
+          autoPlay: false,
+        );
+      }
+      return;
+    }
+
     await demoSeeder.seedIfFirstLaunch();
     final onboardingDone = prefs.getBool(_onboardingDoneKey) ?? false;
     final hasPerm = await permissionService.hasPermission();
@@ -58,6 +78,7 @@ class LibraryController {
   }
 
   Future<void> refreshFromDb() async {
+    if (kIsWeb) return;
     final tracks = await repository.getAllTracks();
     final playlists = await repository.getAllPlaylists();
     final folders = await repository.getWatchedFolders();

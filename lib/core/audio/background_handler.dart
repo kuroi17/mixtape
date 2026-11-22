@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 import 'package:mixtape/core/audio/audio_engine.dart';
 import 'package:mixtape/core/audio/playback_queue.dart';
 
@@ -23,6 +24,7 @@ class MixtapeAudioHandler extends BaseAudioHandler
   bool _resumeAfterInterruption = false;
 
   Future<void> _configureAudioSession() async {
+    if (kIsWeb) return;
     final session = await AudioSession.instance;
     _session = session;
     await session.configure(const AudioSessionConfiguration.music());
@@ -187,6 +189,9 @@ class MixtapeAudioHandler extends BaseAudioHandler
 
 /// Initializes [AudioService] with [MixtapeAudioHandler].
 Future<MixtapeAudioHandler> initMixtapeAudioService(AudioEngine engine) async {
+  if (kIsWeb) {
+    return MixtapeAudioHandler(engine);
+  }
   return AudioService.init(
     builder: () => MixtapeAudioHandler(engine),
     config: const AudioServiceConfig(

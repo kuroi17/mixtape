@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 /// Handles local audio read permissions across Android 13+ (`READ_MEDIA_AUDIO`)
@@ -8,7 +9,7 @@ class AudioPermissionService {
   const AudioPermissionService();
 
   Future<bool> hasPermission() async {
-    if (!Platform.isAndroid) return true;
+    if (kIsWeb || !Platform.isAndroid) return true;
 
     final audioStatus = await Permission.audio.status;
     if (audioStatus.isGranted) return true;
@@ -18,7 +19,7 @@ class AudioPermissionService {
   }
 
   Future<({bool granted, bool permanentlyDenied})> requestPermission() async {
-    if (!Platform.isAndroid) {
+    if (kIsWeb || !Platform.isAndroid) {
       return (granted: true, permanentlyDenied: false);
     }
 

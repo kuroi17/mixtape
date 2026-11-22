@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mixtape/core/audio/audio_track.dart';
 
@@ -36,7 +37,7 @@ class TrackArtworkImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final uri = track?.artworkUri;
-    if (uri != null && uri.scheme == 'file') {
+    if (!kIsWeb && uri != null && uri.scheme == 'file') {
       final file = File.fromUri(uri);
       return Image.file(
         file,

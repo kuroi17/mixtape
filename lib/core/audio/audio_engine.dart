@@ -155,6 +155,13 @@ class AudioEngine {
 
   Future<void> init() async {
     if (_initialized) return;
+    if (kIsWeb) {
+      // Web preview mode: native SoLoud C++ engine is skipped; UI & transport
+      // state remain interactive without crashing startup.
+      _emitPlayback(_snapshot.copyWith(isInitialized: true, clearError: true));
+      _emitDsp(_dspState);
+      return;
+    }
     try {
       if (!_soloud.isInitialized) {
         await _soloud.init();
@@ -292,6 +299,10 @@ class AudioEngine {
   }
 
   Future<void> play() async {
+    if (kIsWeb) {
+      _emitPlayback(_snapshot.copyWith(isPlaying: true, isCompleted: false));
+      return;
+    }
     if (!_initialized) return;
     final handle = _activeTrackHandle;
     if (handle != null && _soloud.getIsValidVoiceHandle(handle)) {
@@ -311,6 +322,10 @@ class AudioEngine {
   }
 
   Future<void> pause() async {
+    if (kIsWeb) {
+      _emitPlayback(_snapshot.copyWith(isPlaying: false));
+      return;
+    }
     if (!_initialized) return;
     final handle = _activeTrackHandle;
     if (handle != null && _soloud.getIsValidVoiceHandle(handle)) {
@@ -638,6 +653,21 @@ class AudioEngine {
     AudioTrack track, {
     required bool autoPlay,
   }) async {
+    if (kIsWeb) {
+      _emitPlayback(
+        _snapshot.copyWith(
+          isLoading: false,
+          isPlaying: autoPlay,
+          isCompleted: false,
+          currentTrack: track,
+          currentIndex: _queue.currentTrackIndex,
+          position: Duration.zero,
+          duration: track.duration,
+          clearError: true,
+        ),
+      );
+      return;
+    }
     if (!_initialized) {
       await init();
     }
