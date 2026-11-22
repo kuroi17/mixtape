@@ -26,6 +26,7 @@ class TrackArtworkImage extends StatelessWidget {
     required this.fallbackAccent,
     this.fit = BoxFit.cover,
     this.darkFallback = true,
+    this.compact = false,
   });
 
   final AudioTrack? track;
@@ -33,6 +34,7 @@ class TrackArtworkImage extends StatelessWidget {
   final Color fallbackAccent;
   final BoxFit fit;
   final bool darkFallback;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -67,33 +69,45 @@ class TrackArtworkImage extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isMini = compact || constraints.maxHeight < 50;
+            if (isMini) {
+              return Icon(
                 fallbackIcon,
                 color: fallbackAccent.withValues(alpha: 0.92),
-                size: 26,
+                size: (constraints.maxHeight * 0.6).clamp(12.0, 24.0),
+              );
+            }
+            return Padding(
+              padding: const EdgeInsets.all(6),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    fallbackIcon,
+                    color: fallbackAccent.withValues(alpha: 0.92),
+                    size: 26,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    title.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                      color: darkFallback
+                          ? Colors.white.withValues(alpha: 0.82)
+                          : const Color(0xFF222B35),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                title.toUpperCase(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 8.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.8,
-                  color: darkFallback
-                      ? Colors.white.withValues(alpha: 0.82)
-                      : const Color(0xFF222B35),
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );

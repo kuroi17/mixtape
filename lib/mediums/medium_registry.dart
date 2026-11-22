@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
+import 'package:mixtape/mediums/audio_amplifier/audio_amplifier_medium.dart';
+import 'package:mixtape/mediums/car_stereo/car_stereo_medium.dart';
 import 'package:mixtape/mediums/cassette_player/cassette_player_medium.dart';
+import 'package:mixtape/mediums/crt_tv/crt_tv_medium.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
 import 'package:mixtape/mediums/medium_stage_stub.dart';
+import 'package:mixtape/mediums/radio_boombox/radio_boombox_medium.dart';
 import 'package:mixtape/mediums/vinyl_player/vinyl_player_medium.dart';
 import 'package:mixtape/mediums/y2k_player/y2k_player_medium.dart';
 
@@ -20,63 +24,11 @@ class MediumRegistry {
     VinylPlayerMedium(),
     CassettePlayerMedium(),
 
-    // Wave 2 — Console, Radio, CRT & Hi-Fi (Phase 5)
-    BlueprintMediumDefinition(
-      id: 'car_stereo',
-      name: 'Car Stereo Deck',
-      eraLabel: 'Late-90s JDM',
-      shortDescription:
-          'Illuminated VFD dashboard head unit with presets and rotary dial.',
-      audioCharacterLabel: 'Car cabin acoustics · Punchy bassboost',
-      wave: MediumWave.wave2,
-      icon: Icons.directions_car_filled,
-      accentColor: Color(0xFF28D8A3),
-      defaultDspProfile: DspPresets.carStereo,
-      portraitLayoutHint: 'Stacked center-console VFD & presets',
-      landscapeLayoutHint: 'Wide double-DIN dashboard head unit',
-    ),
-    BlueprintMediumDefinition(
-      id: 'radio_boombox',
-      name: 'Radio / Boombox',
-      eraLabel: 'AM / FM Tuner',
-      shortDescription:
-          'Dual-speaker silver boombox with illuminated tuning dial & static.',
-      audioCharacterLabel: 'FM radio warmth / AM narrow bandpass',
-      wave: MediumWave.wave2,
-      icon: Icons.radio,
-      accentColor: Color(0xFFE86452),
-      defaultDspProfile: DspPresets.radioFm,
-      portraitLayoutHint: 'Vertical FM/AM dial & speaker grille',
-      landscapeLayoutHint: 'Wide dual-woofer silver boombox',
-    ),
-    BlueprintMediumDefinition(
-      id: 'crt_tv',
-      name: 'CRT Television',
-      eraLabel: '1990s Bedroom',
-      shortDescription:
-          'Bulky curved-glass CRT set with scanlines, OSD stamp & retro visualizer.',
-      audioCharacterLabel: 'Boxy CRT speaker · Focused mid-band',
-      wave: MediumWave.wave2,
-      icon: Icons.tv,
-      accentColor: Color(0xFF6B8AFF),
-      defaultDspProfile: DspPresets.crtTv,
-      portraitLayoutHint: 'Desk CRT bezel + compact TV remote',
-      landscapeLayoutHint: 'Full curved-glass CRT television frame',
-    ),
-    BlueprintMediumDefinition(
-      id: 'audio_amplifier',
-      name: 'Audio Amplifier',
-      eraLabel: '1970s Silver Face',
-      shortDescription:
-          'Brushed aluminum & walnut amp with analog VU meters and EQ knobs.',
-      audioCharacterLabel: 'Live rotary Bass / Mid / Treble + warmth',
-      wave: MediumWave.wave2,
-      icon: Icons.tune,
-      accentColor: Color(0xFFD49A4A),
-      defaultDspProfile: DspPresets.audioAmp,
-      portraitLayoutHint: 'Dual VU bay over 2-row rotary knobs',
-      landscapeLayoutHint: 'Wide walnut-trim faceplate & VU meters',
-    ),
+    // Wave 2 — Console, Radio, CRT & Hi-Fi (Phase 5 — Full Real-Asset Hardware UIs)
+    CarStereoMedium(),
+    RadioBoomboxMedium(),
+    CrtTvMedium(),
+    AudioAmplifierMedium(),
 
     // Wave 3 — Entertainment Systems & Karaoke (Phase 6)
     BlueprintMediumDefinition(
