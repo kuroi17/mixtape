@@ -1,0 +1,838 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_soloud/flutter_soloud.dart';
+import 'package:mixtape/core/audio/audio_track.dart';
+import 'package:mixtape/core/audio/dsp_profile.dart';
+import 'package:mixtape/core/audio/playback_queue.dart';
+import 'package:mixtape/core/audio/sfx_haptics_service.dart';
+
+/// Immutable snapshot of transport & queue state emitted by [AudioEngine].
+class PlaybackSnapshot {
+  const PlaybackSnapshot({
+    this.isInitialized = false,
+    this.isLoading = false,
+    this.isPlaying = false,
+    this.isCompleted = false,
+    this.currentTrack,
+    this.queue = const [],
+    this.currentIndex = -1,
+    this.position = Duration.zero,
+    this.duration = Duration.zero,
+    this.volume = 1.0,
+    this.speed = 1.0,
+    this.repeatMode = QueueRepeatMode.off,
+    this.shuffleEnabled = false,
+    this.errorMessage,
+  });
+
+  final bool isInitialized;
+  final bool isLoading;
+  final bool isPlaying;
+  final bool isCompleted;
+  final AudioTrack? currentTrack;
+  final List<AudioTrack> queue;
+  final int currentIndex;
+  final Duration position;
+  final Duration duration;
+  final double volume;
+  final double speed;
+  final QueueRepeatMode repeatMode;
+  final bool shuffleEnabled;
+  final String? errorMessage;
+
+  PlaybackSnapshot copyWith({
+    bool? isInitialized,
+    bool? isLoading,
+    bool? isPlaying,
+    bool? isCompleted,
+    AudioTrack? currentTrack,
+    bool clearCurrentTrack = false,
+    List<AudioTrack>? queue,
+    int? currentIndex,
+    Duration? position,
+    Duration? duration,
+    double? volume,
+    double? speed,
+    QueueRepeatMode? repeatMode,
+    bool? shuffleEnabled,
+    String? errorMessage,
+    bool clearError = false,
+  }) {
+    return PlaybackSnapshot(
+      isInitialized: isInitialized ?? this.isInitialized,
+      isLoading: isLoading ?? this.isLoading,
+      isPlaying: isPlaying ?? this.isPlaying,
+      isCompleted: isCompleted ?? this.isCompleted,
+      currentTrack: clearCurrentTrack
+          ? null
+          : (currentTrack ?? this.currentTrack),
+      queue: queue ?? this.queue,
+      currentIndex: currentIndex ?? this.currentIndex,
+      position: position ?? this.position,
+      duration: duration ?? this.duration,
+      volume: volume ?? this.volume,
+      speed: speed ?? this.speed,
+      repeatMode: repeatMode ?? this.repeatMode,
+      shuffleEnabled: shuffleEnabled ?? this.shuffleEnabled,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+    );
+  }
+}
+
+/// Real-time 32-bin FFT + Stereo L/R peak levels for VU meters and visualizers.
+class AudioMeterSnapshot {
+  AudioMeterSnapshot({
+    required this.fftBins,
+    required this.leftLevel,
+    required this.rightLevel,
+  });
+
+  factory AudioMeterSnapshot.zero() => AudioMeterSnapshot(
+    fftBins: Float32List(32),
+    leftLevel: 0.0,
+    rightLevel: 0.0,
+  );
+
+  final Float32List fftBins;
+  final double leftLevel;
+  final double rightLevel;
+}
+
+/// Core 3-bus real-time DSP audio engine powered by `flutter_soloud`.
+///
+/// Topology:
+/// - Bus 1 (`music`): active track + real-time DSP filter chain.
+/// - Bus 2 (`texture`): looping ambient hardware texture synced to Play/Pause.
+/// - Bus 3 (`sfx`): preloaded dry mechanical UI sound effects.
+class AudioEngine {
+  AudioEngine();
+
+  final SoLoud _soloud = SoLoud.instance;
+  final PlaybackQueue _queue = PlaybackQueue();
+
+  Bus? _musicBus;
+  Bus? _textureBus;
+  Bus? _sfxBus;
+
+  final Map<String, AudioSource> _sfxSources = {};
+  final Map<AmbientTextureId, AudioSource> _textureSources = {};
+
+  AudioSource? _activeTrackSource;
+  SoundHandle? _activeTrackHandle;
+  StreamSubscription<StreamSoundEvent>? _trackEventSub;
+
+  AmbientTextureId _playingTextureId = AmbientTextureId.none;
+  SoundHandle? _activeTextureHandle;
+
+  StreamSubscription<AudioVisualizationData>? _vizSub;
+  Timer? _positionTimer;
+  int _loadGeneration = 0;
+
+  bool _initialized = false;
+  bool _ducked = false;
+  double _userVolume = 1.0;
+  double _playbackSpeed = 1.0;
+
+  PlaybackSnapshot _snapshot = const PlaybackSnapshot();
+  DspState _dspState = const DspState(profile: DspPresets.clean);
+
+  final StreamController<PlaybackSnapshot> _playbackController =
+      StreamController<PlaybackSnapshot>.broadcast();
+  final StreamController<DspState> _dspController =
+      StreamController<DspState>.broadcast();
+  final StreamController<AudioMeterSnapshot> _meterController =
+      StreamController<AudioMeterSnapshot>.broadcast();
+
+  Stream<PlaybackSnapshot> get playbackStream => _playbackController.stream;
+  Stream<DspState> get dspStream => _dspController.stream;
+  Stream<AudioMeterSnapshot> get meterStream => _meterController.stream;
+
+  PlaybackSnapshot get snapshot => _snapshot;
+  DspState get dspState => _dspState;
+  bool get isInitialized => _initialized;
+
+  Future<void> init() async {
+    if (_initialized) return;
+    try {
+      if (!_soloud.isInitialized) {
+        await _soloud.init();
+      }
+
+      _musicBus = _soloud.createMixingBus(name: 'music')..playOnEngine();
+      _textureBus = _soloud.createMixingBus(name: 'texture')..playOnEngine();
+      _sfxBus = _soloud.createMixingBus(name: 'sfx')..playOnEngine();
+
+      _musicBus!.setChannels(channels: Channels.stereo);
+      _applyMasterVolume();
+
+      // Preload dry mechanical SFX onto memory for instant zero-latency clicks.
+      final uniqueSfxPaths = TactileEvent.values
+          .map((e) => e.assetPath)
+          .toSet();
+      for (final assetPath in uniqueSfxPaths) {
+        _sfxSources[assetPath] = await _soloud.loadAsset(assetPath);
+      }
+
+      // Preload seamless ambient hardware texture loops.
+      for (final texture in AmbientTextureId.values) {
+        final assetPath = texture.assetPath;
+        if (assetPath != null) {
+          _textureSources[texture] = await _soloud.loadAsset(assetPath);
+        }
+      }
+
+      // Enable bus visualization for FFT & L/R VU meters.
+      _setupVisualization();
+
+      // Apply initial DSP profile (limiter on, flat EQ).
+      _applyFiltersToMusicBus(_dspState.effectiveProfile);
+
+      _initialized = true;
+      _emitPlayback(_snapshot.copyWith(isInitialized: true, clearError: true));
+      _emitDsp(_dspState);
+    } catch (e) {
+      _emitPlayback(_snapshot.copyWith(errorMessage: 'Audio init failed: $e'));
+      rethrow;
+    }
+  }
+
+  void _setupVisualization() {
+    final bus = _musicBus;
+    if (bus == null) return;
+    bus.setVisualizationEnabled(
+      true,
+      windowSize: 256,
+      kind: VisualizationKind.fft,
+    );
+    _vizSub?.cancel();
+    _vizSub = bus.audioVisualizationEvents.listen((data) {
+      if (!_meterController.hasListener) return;
+      final fft = data.fftData;
+      if (fft == null || fft.isEmpty) return;
+
+      final bins = Float32List(32);
+      final step = (fft.length / bins.length).floor().clamp(1, fft.length);
+      for (var i = 0; i < bins.length; i++) {
+        final idx = (i * step).clamp(0, fft.length - 1);
+        bins[i] = fft[idx].clamp(0.0, 1.0);
+      }
+      final left = bus.getChannelVolume(0).clamp(0.0, 1.0);
+      final right = bus.getChannelVolume(1).clamp(0.0, 1.0);
+
+      _meterController.add(
+        AudioMeterSnapshot(fftBins: bins, leftLevel: left, rightLevel: right),
+      );
+    });
+  }
+
+  /// Pause or resume real-time FFT visualization (e.g. pause when app is in
+  /// background to save battery while audio + DSP continue playing).
+  void setVisualizationActive(bool active) {
+    final bus = _musicBus;
+    if (!_initialized || bus == null) return;
+    if (bus.getVisualizationEnabled() == active) return;
+    bus.setVisualizationEnabled(
+      active,
+      windowSize: 256,
+      kind: VisualizationKind.fft,
+    );
+    if (!active && _meterController.hasListener) {
+      _meterController.add(AudioMeterSnapshot.zero());
+    }
+  }
+
+  /// Play a preloaded dry mechanical SFX on Bus 3 (bypasses music DSP).
+  void playSfxAsset(String assetPath, double volume) {
+    if (!_initialized || _sfxBus == null) return;
+    final source = _sfxSources[assetPath];
+    if (source == null) return;
+    _sfxBus!.play(source, volume: volume.clamp(0.0, 1.0));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Queue & Transport Controls
+  // ---------------------------------------------------------------------------
+
+  Future<void> setQueue(
+    List<AudioTrack> tracks, {
+    int startIndex = 0,
+    bool autoPlay = false,
+  }) async {
+    _queue.setTracks(tracks, startIndex: startIndex);
+    _syncQueueMetadata();
+    if (_queue.currentTrack != null) {
+      await _loadAndStartTrack(_queue.currentTrack!, autoPlay: autoPlay);
+    } else {
+      await stop();
+    }
+  }
+
+  Future<void> addTrackToQueue(AudioTrack track, {bool playNow = false}) async {
+    _queue.addTrack(track);
+    if (playNow) {
+      _queue.jumpToTrackIndex(_queue.length - 1);
+      _syncQueueMetadata();
+      await _loadAndStartTrack(track, autoPlay: true);
+    } else {
+      _syncQueueMetadata();
+      if (_activeTrackSource == null && _queue.currentTrack != null) {
+        await _loadAndStartTrack(_queue.currentTrack!, autoPlay: false);
+      }
+    }
+  }
+
+  Future<void> playTrackAt(int trackIndex, {bool autoPlay = true}) async {
+    if (!_queue.jumpToTrackIndex(trackIndex)) return;
+    final track = _queue.currentTrack;
+    if (track == null) return;
+    _syncQueueMetadata();
+    await _loadAndStartTrack(track, autoPlay: autoPlay);
+  }
+
+  Future<void> play() async {
+    if (!_initialized) return;
+    final handle = _activeTrackHandle;
+    if (handle != null && _soloud.getIsValidVoiceHandle(handle)) {
+      _soloud.setPause(handle, false);
+      _syncAmbientTexture(isPlaying: true);
+      _startPositionTimer();
+      _emitPlayback(
+        _snapshot.copyWith(isPlaying: true, isCompleted: false),
+      );
+      return;
+    }
+
+    final current = _queue.currentTrack;
+    if (current != null) {
+      await _loadAndStartTrack(current, autoPlay: true);
+    }
+  }
+
+  Future<void> pause() async {
+    if (!_initialized) return;
+    final handle = _activeTrackHandle;
+    if (handle != null && _soloud.getIsValidVoiceHandle(handle)) {
+      _soloud.setPause(handle, true);
+    }
+    _syncAmbientTexture(isPlaying: false);
+    _stopPositionTimer();
+    _emitPlayback(
+      _snapshot.copyWith(isPlaying: false, position: _readCurrentPosition()),
+    );
+  }
+
+  Future<void> togglePlayPause() async {
+    if (_snapshot.isPlaying) {
+      await pause();
+    } else {
+      await play();
+    }
+  }
+
+  Future<void> stop() async {
+    _loadGeneration++;
+    _stopPositionTimer();
+    await _disposeActiveTrack();
+    _syncAmbientTexture(isPlaying: false);
+    _emitPlayback(
+      _snapshot.copyWith(
+        isPlaying: false,
+        isLoading: false,
+        isCompleted: false,
+        position: Duration.zero,
+      ),
+    );
+  }
+
+  Future<void> seek(Duration position) async {
+    if (!_initialized) return;
+    final handle = _activeTrackHandle;
+    if (handle == null || !_soloud.getIsValidVoiceHandle(handle)) return;
+    final maxMs = _snapshot.duration.inMilliseconds;
+    final clampedMs = maxMs > 0
+        ? position.inMilliseconds.clamp(0, maxMs)
+        : math.max(0, position.inMilliseconds);
+    final clamped = Duration(milliseconds: clampedMs);
+    _soloud.seek(handle, clamped);
+    _emitPlayback(_snapshot.copyWith(position: clamped, isCompleted: false));
+  }
+
+  Future<void> skipToNext({bool userInitiated = true}) async {
+    final next = _queue.advanceNext(userInitiated: userInitiated);
+    if (next == null) {
+      _stopPositionTimer();
+      _syncAmbientTexture(isPlaying: false);
+      _emitPlayback(
+        _snapshot.copyWith(
+          isPlaying: false,
+          isCompleted: true,
+          position: _snapshot.duration,
+        ),
+      );
+      return;
+    }
+    _syncQueueMetadata();
+    await _loadAndStartTrack(
+      next,
+      autoPlay: userInitiated ? _snapshot.isPlaying || true : true,
+    );
+  }
+
+  Future<void> skipToPrevious() async {
+    final result = _queue.resolvePrevious(
+      currentPosition: _readCurrentPosition(),
+    );
+    if (result.track == null) return;
+    if (result.restartCurrent &&
+        _activeTrackHandle != null &&
+        _soloud.getIsValidVoiceHandle(_activeTrackHandle!)) {
+      await seek(Duration.zero);
+      return;
+    }
+    _syncQueueMetadata();
+    await _loadAndStartTrack(result.track!, autoPlay: _snapshot.isPlaying);
+  }
+
+  void setVolume(double volume) {
+    _userVolume = volume.clamp(0.0, 1.0);
+    _applyMasterVolume();
+    _emitPlayback(_snapshot.copyWith(volume: _userVolume));
+  }
+
+  void setDucking(bool ducked) {
+    if (_ducked == ducked) return;
+    _ducked = ducked;
+    _applyMasterVolume();
+  }
+
+  void setPlaybackSpeed(double speed) {
+    _playbackSpeed = speed.clamp(0.5, 2.0);
+    final handle = _activeTrackHandle;
+    if (_initialized &&
+        handle != null &&
+        _soloud.getIsValidVoiceHandle(handle)) {
+      _soloud.setRelativePlaySpeed(handle, _playbackSpeed);
+    }
+    _emitPlayback(_snapshot.copyWith(speed: _playbackSpeed));
+  }
+
+  void setRepeatMode(QueueRepeatMode mode) {
+    _queue.repeatMode = mode;
+    _emitPlayback(_snapshot.copyWith(repeatMode: mode));
+  }
+
+  QueueRepeatMode cycleRepeatMode() {
+    final next = _queue.cycleRepeatMode();
+    _emitPlayback(_snapshot.copyWith(repeatMode: next));
+    return next;
+  }
+
+  void setShuffle(bool enabled) {
+    _queue.setShuffle(enabled);
+    _emitPlayback(
+      _snapshot.copyWith(
+        shuffleEnabled: _queue.shuffleEnabled,
+        currentIndex: _queue.currentTrackIndex,
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Real-Time DSP Switching (Zero Playback Interruption)
+  // ---------------------------------------------------------------------------
+
+  void applyDspProfile(DspProfile profile) {
+    _dspState = _dspState.copyWith(profile: profile);
+    _applyFiltersToMusicBus(_dspState.effectiveProfile);
+    _syncAmbientTexture(isPlaying: _snapshot.isPlaying);
+    _emitDsp(_dspState);
+  }
+
+  void updateLiveDsp(DspProfile Function(DspProfile current) updater) {
+    applyDspProfile(updater(_dspState.profile));
+  }
+
+  void setBypass(bool bypass) {
+    if (_dspState.bypassEnabled == bypass) return;
+    _dspState = _dspState.copyWith(bypassEnabled: bypass);
+    _applyFiltersToMusicBus(_dspState.effectiveProfile);
+    _syncAmbientTexture(isPlaying: _snapshot.isPlaying);
+    _emitDsp(_dspState);
+  }
+
+  void setAmbientMasterScale(double scale) {
+    _dspState = _dspState.copyWith(ambientMasterScale: scale);
+    _syncAmbientTexture(isPlaying: _snapshot.isPlaying);
+    _emitDsp(_dspState);
+  }
+
+  void _applyFiltersToMusicBus(DspProfile profile) {
+    final bus = _musicBus;
+    if (!_initialized || bus == null || !bus.isActive) return;
+
+    final f = bus.filters;
+
+    // 1. Biquad Resonant Filter (LP / HP / BP)
+    if (profile.biquadEnabled && profile.biquadWet > 0.0) {
+      if (!f.biquadFilter.isActive) f.biquadFilter.activate();
+      f.biquadFilter.type().value = profile.biquadMode.soloudValue;
+      f.biquadFilter.frequency().value = profile.biquadFrequencyHz;
+      f.biquadFilter.resonance().value = profile.biquadResonance;
+      f.biquadFilter.wet().value = profile.biquadWet;
+    } else if (f.biquadFilter.isActive) {
+      f.biquadFilter.deactivate();
+    }
+
+    // 2. 3-Band Parametric EQ (Bass 100 Hz, Mid 1000 Hz, Treble 8000 Hz)
+    if (profile.eqEnabled) {
+      final wasActive = f.parametricEqFilter.isActive;
+      if (!wasActive) {
+        f.parametricEqFilter.activate();
+        f.parametricEqFilter.numBands().value = 3;
+        f.parametricEqFilter.bandFreq(0).value = 100.0;
+        f.parametricEqFilter.bandFreq(1).value = 1000.0;
+        f.parametricEqFilter.bandFreq(2).value = 8000.0;
+        f.parametricEqFilter.bandQ(0).value = 1.0;
+        f.parametricEqFilter.bandQ(1).value = 1.0;
+        f.parametricEqFilter.bandQ(2).value = 1.0;
+      }
+      f.parametricEqFilter.wet().value = 1.0;
+      f.parametricEqFilter.bandGain(0).value = profile.eqBassGain;
+      f.parametricEqFilter.bandGain(1).value = profile.eqMidGain;
+      f.parametricEqFilter.bandGain(2).value = profile.eqTrebleGain;
+    } else if (f.parametricEqFilter.isActive) {
+      f.parametricEqFilter.deactivate();
+    }
+
+    // 3. Bass Boost
+    if (profile.bassBoostEnabled &&
+        profile.bassBoostAmount > 0.0 &&
+        profile.bassBoostWet > 0.0) {
+      if (!f.bassBoostFilter.isActive) f.bassBoostFilter.activate();
+      f.bassBoostFilter.boost().value = profile.bassBoostAmount;
+      f.bassBoostFilter.wet().value = profile.bassBoostWet;
+    } else if (f.bassBoostFilter.isActive) {
+      f.bassBoostFilter.deactivate();
+    }
+
+    // 4. WaveShaper Warm Saturation
+    if (profile.saturationEnabled &&
+        profile.saturationAmount.abs() > 0.001 &&
+        profile.saturationWet > 0.0) {
+      if (!f.waveShaperFilter.isActive) f.waveShaperFilter.activate();
+      f.waveShaperFilter.amount().value = profile.saturationAmount;
+      f.waveShaperFilter.wet().value = profile.saturationWet;
+    } else if (f.waveShaperFilter.isActive) {
+      f.waveShaperFilter.deactivate();
+    }
+
+    // 5. Freeverb (Room / Car Cabin / Karaoke)
+    if (profile.reverbEnabled && profile.reverbWet > 0.0) {
+      if (!f.freeverbFilter.isActive) f.freeverbFilter.activate();
+      f.freeverbFilter.roomSize().value = profile.reverbRoomSize;
+      f.freeverbFilter.damp().value = profile.reverbDamp;
+      f.freeverbFilter.width().value = profile.reverbWidth;
+      f.freeverbFilter.wet().value = profile.reverbWet;
+    } else if (f.freeverbFilter.isActive) {
+      f.freeverbFilter.deactivate();
+    }
+
+    // 6. Echo (Karaoke)
+    if (profile.echoEnabled && profile.echoWet > 0.0) {
+      if (!f.echoFilter.isActive) f.echoFilter.activate();
+      f.echoFilter.delay().value = profile.echoDelaySec;
+      f.echoFilter.decay().value = profile.echoDecay;
+      f.echoFilter.wet().value = profile.echoWet;
+    } else if (f.echoFilter.isActive) {
+      f.echoFilter.deactivate();
+    }
+
+    // 7. Pitch Shift (Karaoke Key Shift + Cassette Wow & Flutter LFO)
+    if (profile.needsPitchFilter) {
+      if (!f.pitchShiftFilter.isActive) f.pitchShiftFilter.activate();
+      f.pitchShiftFilter.wet().value = 1.0;
+      final baseRatio = math
+          .pow(2.0, profile.pitchShiftSemitones / 12.0)
+          .toDouble();
+      if (profile.wowFlutterDepth > 0.0001) {
+        final from = (baseRatio * (1.0 - profile.wowFlutterDepth)).clamp(
+          0.5,
+          2.0,
+        );
+        final to = (baseRatio * (1.0 + profile.wowFlutterDepth)).clamp(
+          0.5,
+          2.0,
+        );
+        f.pitchShiftFilter.shift().oscillateFilterParameter(
+          from: from,
+          to: to,
+          time: Duration(milliseconds: profile.wowFlutterPeriodMs),
+        );
+      } else {
+        f.pitchShiftFilter.shift().value = baseRatio.clamp(0.5, 2.0);
+      }
+    } else if (f.pitchShiftFilter.isActive) {
+      f.pitchShiftFilter.deactivate();
+    }
+
+    // 8. Output Protection Limiter (always prevents clipping)
+    if (profile.limiterEnabled) {
+      if (!f.limiterFilter.isActive) f.limiterFilter.activate();
+      f.limiterFilter.wet().value = 1.0;
+      f.limiterFilter.threshold().value = profile.limiterThresholdDb;
+      f.limiterFilter.outputCeiling().value = profile.limiterCeilingDb;
+    } else if (f.limiterFilter.isActive) {
+      f.limiterFilter.deactivate();
+    }
+  }
+
+  void _syncAmbientTexture({required bool isPlaying}) {
+    if (!_initialized || _textureBus == null) return;
+
+    final desiredTexture = _dspState.bypassEnabled
+        ? AmbientTextureId.none
+        : _dspState.profile.ambientTexture;
+    final desiredVol = _dspState.effectiveAmbientVolume;
+
+    // Stop previous texture if switching to a different loop or turning off.
+    if (desiredTexture != _playingTextureId || desiredVol <= 0.001) {
+      final oldHandle = _activeTextureHandle;
+      if (oldHandle != null && _soloud.getIsValidVoiceHandle(oldHandle)) {
+        unawaited(_soloud.stop(oldHandle));
+      }
+      _activeTextureHandle = null;
+      _playingTextureId = AmbientTextureId.none;
+    }
+
+    if (desiredTexture == AmbientTextureId.none || desiredVol <= 0.001) {
+      return;
+    }
+
+    final source = _textureSources[desiredTexture];
+    if (source == null) return;
+
+    final existing = _activeTextureHandle;
+    if (existing != null && _soloud.getIsValidVoiceHandle(existing)) {
+      _soloud.setVolume(existing, desiredVol);
+      _soloud.setPause(existing, !isPlaying);
+      return;
+    }
+
+    if (!isPlaying) return;
+
+    _playingTextureId = desiredTexture;
+    _activeTextureHandle = _textureBus!.play(
+      source,
+      volume: desiredVol,
+      looping: true,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Internal Track Loading & Lifecycle
+  // ---------------------------------------------------------------------------
+
+  Future<void> _loadAndStartTrack(
+    AudioTrack track, {
+    required bool autoPlay,
+  }) async {
+    if (!_initialized) {
+      await init();
+    }
+    final generation = ++_loadGeneration;
+    _stopPositionTimer();
+    _emitPlayback(
+      _snapshot.copyWith(
+        isLoading: true,
+        isCompleted: false,
+        currentTrack: track,
+        currentIndex: _queue.currentTrackIndex,
+        position: Duration.zero,
+        clearError: true,
+      ),
+    );
+
+    await _disposeActiveTrack();
+
+    try {
+      final source = track.isAsset
+          ? await _soloud.loadAsset(track.sourcePath)
+          : await _soloud.loadFile(track.sourcePath, mode: LoadMode.disk);
+
+      if (generation != _loadGeneration) {
+        await _soloud.disposeSource(source);
+        return;
+      }
+
+      final length = _soloud.getLength(source);
+      final resolvedTrack = length > Duration.zero
+          ? track.copyWith(duration: length)
+          : track;
+
+      final handle = _musicBus!.play(source, paused: !autoPlay);
+      if ((_playbackSpeed - 1.0).abs() > 0.001) {
+        _soloud.setRelativePlaySpeed(handle, _playbackSpeed);
+      }
+
+      _activeTrackSource = source;
+      _activeTrackHandle = handle;
+
+      _trackEventSub = source.soundEvents.listen((event) {
+        if (generation != _loadGeneration) return;
+        if (event.event == SoundEventType.handleIsNoMoreValid &&
+            event.handle == _activeTrackHandle) {
+          unawaited(skipToNext(userInitiated: false));
+        }
+      });
+
+      _syncAmbientTexture(isPlaying: autoPlay);
+      if (autoPlay) {
+        _startPositionTimer();
+      }
+
+      _emitPlayback(
+        _snapshot.copyWith(
+          isLoading: false,
+          isPlaying: autoPlay,
+          isCompleted: false,
+          currentTrack: resolvedTrack,
+          currentIndex: _queue.currentTrackIndex,
+          position: Duration.zero,
+          duration: resolvedTrack.duration,
+          clearError: true,
+        ),
+      );
+    } catch (e) {
+      if (generation != _loadGeneration) return;
+      _syncAmbientTexture(isPlaying: false);
+      _emitPlayback(
+        _snapshot.copyWith(
+          isLoading: false,
+          isPlaying: false,
+          errorMessage: 'Failed to load "${track.title}": $e',
+        ),
+      );
+    }
+  }
+
+  Future<void> _disposeActiveTrack() async {
+    await _trackEventSub?.cancel();
+    _trackEventSub = null;
+
+    final handle = _activeTrackHandle;
+    _activeTrackHandle = null;
+    if (handle != null && _soloud.getIsValidVoiceHandle(handle)) {
+      await _soloud.stop(handle);
+    }
+
+    final source = _activeTrackSource;
+    _activeTrackSource = null;
+    if (source != null) {
+      try {
+        await _soloud.disposeSource(source);
+      } catch (e) {
+        debugPrint('AudioEngine disposeSound warning: $e');
+      }
+    }
+  }
+
+  Duration _readCurrentPosition() {
+    final handle = _activeTrackHandle;
+    if (!_initialized ||
+        handle == null ||
+        !_soloud.getIsValidVoiceHandle(handle)) {
+      return _snapshot.position;
+    }
+    return _soloud.getPosition(handle);
+  }
+
+  void _applyMasterVolume() {
+    final effective = (_ducked ? _userVolume * 0.28 : _userVolume).clamp(
+      0.0,
+      1.0,
+    );
+    final musicHandle = _musicBus?.soundHandle;
+    if (musicHandle != null && _soloud.getIsValidVoiceHandle(musicHandle)) {
+      _soloud.setVolume(musicHandle, effective);
+    }
+    final texHandle = _textureBus?.soundHandle;
+    if (texHandle != null && _soloud.getIsValidVoiceHandle(texHandle)) {
+      _soloud.setVolume(texHandle, effective);
+    }
+  }
+
+  void _startPositionTimer() {
+    _positionTimer?.cancel();
+    _positionTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!_snapshot.isPlaying) return;
+      final pos = _readCurrentPosition();
+      _emitPlayback(_snapshot.copyWith(position: pos));
+    });
+  }
+
+  void _stopPositionTimer() {
+    _positionTimer?.cancel();
+    _positionTimer = null;
+  }
+
+  void _syncQueueMetadata() {
+    _emitPlayback(
+      _snapshot.copyWith(
+        queue: _queue.tracks,
+        currentIndex: _queue.currentTrackIndex,
+        currentTrack: _queue.currentTrack,
+        clearCurrentTrack: _queue.currentTrack == null,
+      ),
+    );
+  }
+
+  void _emitPlayback(PlaybackSnapshot next) {
+    _snapshot = next;
+    if (!_playbackController.isClosed) {
+      _playbackController.add(next);
+    }
+  }
+
+  void _emitDsp(DspState next) {
+    _dspState = next;
+    if (!_dspController.isClosed) {
+      _dspController.add(next);
+    }
+  }
+
+  Future<void> dispose() async {
+    _stopPositionTimer();
+    await _vizSub?.cancel();
+    await _disposeActiveTrack();
+
+    final texHandle = _activeTextureHandle;
+    if (texHandle != null && _soloud.getIsValidVoiceHandle(texHandle)) {
+      await _soloud.stop(texHandle);
+    }
+
+    if (_soloud.isInitialized) {
+      for (final s in _sfxSources.values) {
+        try {
+          await _soloud.disposeSource(s);
+        } catch (_) {}
+      }
+      for (final s in _textureSources.values) {
+        try {
+          await _soloud.disposeSource(s);
+        } catch (_) {}
+      }
+      _sfxSources.clear();
+      _textureSources.clear();
+
+      _musicBus?.dispose();
+      _textureBus?.dispose();
+      _sfxBus?.dispose();
+    }
+
+    await _playbackController.close();
+    await _dspController.close();
+    await _meterController.close();
+  }
+}
