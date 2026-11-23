@@ -7,6 +7,7 @@ import 'package:mixtape/core/audio/audio_track.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/playback_queue.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
+import 'package:mixtape/core/audio/web_audio_player.dart';
 
 /// Immutable snapshot of transport & queue state emitted by [AudioEngine].
 class PlaybackSnapshot {
@@ -111,6 +112,7 @@ class AudioEngine {
 
   final SoLoud _soloud = SoLoud.instance;
   final PlaybackQueue _queue = PlaybackQueue();
+  final PlatformWebAudioPlayer _webAudio = getWebAudioPlayer();
 
   Bus? _musicBus;
   Bus? _textureBus;
@@ -300,6 +302,20 @@ class AudioEngine {
 
   Future<void> play() async {
     if (kIsWeb) {
+      final current = _queue.currentTrack;
+      if (current != null) {
+        if (!_webAudio.isPlaying && _webAudio.position > Duration.zero) {
+          _webAudio.resume();
+        } else {
+          _webAudio.play(
+            current.sourcePath,
+            volume: _userVolume,
+            speed: _playbackSpeed,
+            onEnded: () => unawaited(skipToNext(userInitiated: false)),
+          );
+        }
+      }
+      _startPositionTimer();
       _emitPlayback(_snapshot.copyWith(isPlaying: true, isCompleted: false));
       return;
     }
@@ -323,7 +339,14 @@ class AudioEngine {
 
   Future<void> pause() async {
     if (kIsWeb) {
-      _emitPlayback(_snapshot.copyWith(isPlaying: false));
+      _webAudio.pause();
+      _stopPositionTimer();
+      _emitPlayback(
+        _snapshot.copyWith(
+          isPlaying: false,
+          position: _readCurrentPosition(),
+        ),
+      );
       return;
     }
     if (!_initialized) return;
@@ -349,6 +372,9 @@ class AudioEngine {
   Future<void> stop() async {
     _loadGeneration++;
     _stopPositionTimer();
+    if (kIsWeb) {
+      _webAudio.stop();
+    }
     await _disposeActiveTrack();
     _syncAmbientTexture(isPlaying: false);
     _emitPlayback(
@@ -362,6 +388,11 @@ class AudioEngine {
   }
 
   Future<void> seek(Duration position) async {
+    if (kIsWeb) {
+      _webAudio.seek(position);
+      _emitPlayback(_snapshot.copyWith(position: position, isCompleted: false));
+      return;
+    }
     if (!_initialized) return;
     final handle = _activeTrackHandle;
     if (handle == null || !_soloud.getIsValidVoiceHandle(handle)) return;
@@ -412,6 +443,9 @@ class AudioEngine {
 
   void setVolume(double volume) {
     _userVolume = volume.clamp(0.0, 1.0);
+    if (kIsWeb) {
+      _webAudio.setVolume(_userVolume);
+    }
     _applyMasterVolume();
     _emitPlayback(_snapshot.copyWith(volume: _userVolume));
   }
@@ -424,6 +458,9 @@ class AudioEngine {
 
   void setPlaybackSpeed(double speed) {
     _playbackSpeed = speed.clamp(0.5, 2.0);
+    if (kIsWeb) {
+      _webAudio.setSpeed(_playbackSpeed);
+    }
     final handle = _activeTrackHandle;
     if (_initialized &&
         handle != null &&
@@ -654,6 +691,18 @@ class AudioEngine {
     required bool autoPlay,
   }) async {
     if (kIsWeb) {
+      if (autoPlay) {
+        _webAudio.play(
+          track.sourcePath,
+          volume: _userVolume,
+          speed: _playbackSpeed,
+          onEnded: () => unawaited(skipToNext(userInitiated: false)),
+        );
+        _startPositionTimer();
+      } else {
+        _webAudio.stop();
+        _stopPositionTimer();
+      }
       _emitPlayback(
         _snapshot.copyWith(
           isLoading: false,
@@ -769,6 +818,10 @@ class AudioEngine {
   }
 
   Duration _readCurrentPosition() {
+    if (kIsWeb) {
+      final webPos = _webAudio.position;
+      return webPos > Duration.zero ? webPos : _snapshot.position;
+    }
     final handle = _activeTrackHandle;
     if (!_initialized ||
         handle == null ||

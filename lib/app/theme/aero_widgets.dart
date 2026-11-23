@@ -28,7 +28,9 @@ class AeroMeshBackground extends StatelessWidget {
           ),
         ),
         const IgnorePointer(
-          child: CustomPaint(painter: _MicroMeshPainter()),
+          child: RepaintBoundary(
+            child: CustomPaint(painter: _MicroMeshPainter()),
+          ),
         ),
         child,
       ],
@@ -39,21 +41,22 @@ class AeroMeshBackground extends StatelessWidget {
 class _MicroMeshPainter extends CustomPainter {
   const _MicroMeshPainter();
 
+  static final Paint _lightDot = Paint()
+    ..color = Colors.white.withValues(alpha: 0.22)
+    ..strokeWidth = 1.0;
+
+  static final Paint _darkDot = Paint()
+    ..color = const Color(0xFF5A636E).withValues(alpha: 0.11)
+    ..strokeWidth = 1.0;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final lightDot = Paint()
-      ..color = Colors.white.withValues(alpha: 0.22)
-      ..strokeWidth = 1.0;
-    final darkDot = Paint()
-      ..color = const Color(0xFF5A636E).withValues(alpha: 0.11)
-      ..strokeWidth = 1.0;
-
     const step = 7.0;
     for (double y = 0; y < size.height; y += step) {
       final offset = ((y / step).floor().isEven) ? 0.0 : step * 0.5;
       for (double x = offset; x < size.width; x += step) {
-        canvas.drawRect(Rect.fromLTWH(x, y, 1.2, 1.2), darkDot);
-        canvas.drawRect(Rect.fromLTWH(x + 1.0, y + 1.0, 1.0, 1.0), lightDot);
+        canvas.drawRect(Rect.fromLTWH(x, y, 1.2, 1.2), _darkDot);
+        canvas.drawRect(Rect.fromLTWH(x + 1.0, y + 1.0, 1.0, 1.0), _lightDot);
       }
     }
   }
