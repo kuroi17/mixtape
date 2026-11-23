@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
+import 'package:mixtape/core/library/lrc_parser.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
 import 'package:mixtape/mediums/shared/track_artwork.dart';
 
@@ -79,6 +80,18 @@ class _KaraokeSystemStageState extends State<_KaraokeSystemStage> {
   double _echoAmount = 0.5; // 0.0 to 1.0
   double _micVolume = 0.8; // 0.0 to 1.0
   int _keyShiftSemitones = 0; // -3 to +3 semitones
+  String? _loadedLrcTrackId;
+  List<LrcLine> _cachedLrcLines = const [];
+
+  List<LrcLine> _getLrcLinesForCurrentTrack() {
+    final track = widget.stage.playback.currentTrack;
+    final trackId = track?.id;
+    if (trackId != _loadedLrcTrackId) {
+      _loadedLrcTrackId = trackId;
+      _cachedLrcLines = LrcParser.loadForTrack(track);
+    }
+    return _cachedLrcLines;
+  }
 
   void _onEchoKnobRotate(double delta) {
     final next = (_echoAmount + delta).clamp(0.0, 1.0);
@@ -250,7 +263,14 @@ class _KaraokeSystemStageState extends State<_KaraokeSystemStage> {
   Widget _buildLyricsMonitorScreen() {
     final track = widget.stage.playback.currentTrack;
     final isPlaying = widget.stage.playback.isPlaying;
+    final position = widget.stage.playback.position;
     final meter = widget.stage.meter;
+    final lyricFrame = LrcParser.resolveFrame(
+      lines: _getLrcLinesForCurrentTrack(),
+      position: position,
+      isPlaying: isPlaying,
+      track: track,
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -390,26 +410,47 @@ class _KaraokeSystemStageState extends State<_KaraokeSystemStage> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      // Active Bouncing-ball lyric phrase
+                      // Active synchronized .lrc lyric phrase + upcoming line
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.6),
+                          color: Colors.black.withValues(alpha: 0.65),
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: Text(
-                          isPlaying
-                              ? '♪ SING ALONG WITH THE MUSIC ♪'
-                              : 'PRESS PLAY TO START KARAOKE',
-                          style: TextStyle(
-                            color: isPlaying
-                                ? const Color(0xFFFFEE55)
-                                : const Color(0xFF8E99AF),
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'monospace',
-                          ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              lyricFrame.currentLine,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isPlaying
+                                    ? const Color(0xFFFFEE55)
+                                    : const Color(0xFF8E99AF),
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w900,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              lyricFrame.nextLine,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF7B88A1),
+                                fontSize: 7.5,
+                                fontWeight: FontWeight.w600,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -708,7 +749,7 @@ class _KaraokeSystemStageState extends State<_KaraokeSystemStage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'SHURE DYNAMIC MIC INPUT 1',
+                  'DYNAMIC VOCAL MIC INPUT 1',
                   style: TextStyle(
                     color: Color(0xFFE2E7F5),
                     fontSize: 9.5,

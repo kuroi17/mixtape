@@ -206,7 +206,7 @@ class _CarStereoStageState extends State<_CarStereoStage> {
           const SizedBox(width: 8),
           const Expanded(
             child: Text(
-              'ALPINE / KENWOOD PRO-DECK',
+              'JDM VFD-900 PRO-DECK',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

@@ -34,6 +34,84 @@ class _SharedLibrarySheetState extends ConsumerState<SharedLibrarySheet> {
   int _segment = 0; // 0: Songs, 1: Albums, 2: Playlists, 3: Queue
   String _query = '';
 
+  Future<void> _promptDownloadLink(BuildContext context) async {
+    final urlCtrl = TextEditingController();
+    final titleCtrl = TextEditingController();
+    final artistCtrl = TextEditingController();
+    final controller = ref.read(libraryControllerProvider);
+    final tactile = ref.read(sfxHapticsProvider);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Direct Audio & Cloud Downloader'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Paste a Google Drive, Dropbox, Internet Archive, or direct '
+                '.mp3 / .flac / .wav / .ogg / .m4a link to download directly '
+                'into your local Mixtape library.',
+                style: TextStyle(fontSize: 12, color: AeroColors.inkSecondary),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: urlCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Audio or Cloud Link URL *',
+                  hintText: 'https://drive.google.com/file/d/... or .mp3',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Custom Song Title (optional)',
+                  hintText: 'Leave blank to use filename',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: artistCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Custom Artist (optional)',
+                  hintText: 'Cloud / Direct Import',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          GlossyPillButton(
+            compact: true,
+            icon: Icons.download,
+            label: 'Download Track',
+            onPressed: () => Navigator.pop(ctx, true),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+    tactile.trigger(TactileEvent.heavySwitch);
+    final result = await controller.downloadDirectAudioOrCloudUrl(
+      rawUrl: urlCtrl.text,
+      customTitle: titleCtrl.text,
+      customArtist: artistCtrl.text,
+    );
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(result.message)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final lib =
@@ -74,6 +152,18 @@ class _SharedLibrarySheetState extends ConsumerState<SharedLibrarySheet> {
                     ),
                   ),
                   const Spacer(),
+                  ChromePillButton(
+                    compact: true,
+                    icon: Icons.cloud_download,
+                    label: 'URL / Cloud',
+                    onPressed: lib.isScanning
+                        ? null
+                        : () {
+                            tactile.trigger(TactileEvent.click);
+                            unawaited(_promptDownloadLink(context));
+                          },
+                  ),
+                  const SizedBox(width: 6),
                   ChromePillButton(
                     compact: true,
                     icon: Icons.file_open,
@@ -502,6 +592,118 @@ class _PlaylistsPane extends ConsumerWidget {
     await ref.read(libraryControllerProvider).renamePlaylist(pl.id, name);
   }
 
+  Future<void> _promptSpotifyMatch(BuildContext context, WidgetRef ref) async {
+    final inputCtrl = TextEditingController();
+    final nameCtrl = TextEditingController();
+    final controller = ref.read(libraryControllerProvider);
+    final tactile = ref.read(sfxHapticsProvider);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Spotify Playlist Metadata Bridge'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Paste a public Spotify playlist/track link OR a list of '
+                '"Artist - Song Title" lines. Mixtape will match them against '
+                'your local tracks and build the playlist automatically.',
+                style: TextStyle(fontSize: 12, color: AeroColors.inkSecondary),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Playlist Name (optional)',
+                  hintText: 'Auto-detected or custom name',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: inputCtrl,
+                autofocus: true,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Spotify Link or Tracklist *',
+                  hintText:
+                      'https://open.spotify.com/playlist/...\nor:\nMixtape CC0 Demo - Midnight Tape Loop',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          GlossyPillButton(
+            compact: true,
+            icon: Icons.auto_awesome,
+            label: 'Match & Build',
+            onPressed: () => Navigator.pop(ctx, true),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || inputCtrl.text.trim().isEmpty) return;
+    tactile.trigger(TactileEvent.heavySwitch);
+    final res = await controller.importSpotifyOrTracklistPlaylist(
+      input: inputCtrl.text,
+      customPlaylistName: nameCtrl.text,
+    );
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(res.playlistName),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Matched in local library: ${res.matchedTracks.length} track(s)',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              if (res.missingTracks.isNotEmpty) ...[
+                Text(
+                  'Missing locally (${res.missingTracks.length}):',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                for (final m in res.missingTracks.take(12))
+                  Text(
+                    '• ${m.displayLabel}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+              ] else
+                const Text(
+                  'All tracks matched cleanly!',
+                  style: TextStyle(fontSize: 12),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          GlossyPillButton(
+            compact: true,
+            label: 'Done',
+            onPressed: () => Navigator.pop(ctx),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lib =
@@ -514,17 +716,31 @@ class _PlaylistsPane extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: GlossyPillButton(
-              compact: true,
-              icon: Icons.playlist_add,
-              label: 'New Playlist',
-              onPressed: () {
-                tactile.trigger(TactileEvent.click);
-                unawaited(_promptCreate(context, ref));
-              },
-            ),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              GlossyPillButton(
+                compact: true,
+                icon: Icons.playlist_add,
+                label: 'New Playlist',
+                onPressed: () {
+                  tactile.trigger(TactileEvent.click);
+                  unawaited(_promptCreate(context, ref));
+                },
+              ),
+              ChromePillButton(
+                compact: true,
+                icon: Icons.link,
+                label: 'Spotify / Tracklist Match',
+                onPressed: lib.isScanning
+                    ? null
+                    : () {
+                        tactile.trigger(TactileEvent.click);
+                        unawaited(_promptSpotifyMatch(context, ref));
+                      },
+              ),
+            ],
           ),
         ),
         Expanded(

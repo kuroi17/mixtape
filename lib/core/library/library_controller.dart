@@ -6,8 +6,10 @@ import 'package:mixtape/core/audio/audio_track.dart';
 import 'package:mixtape/core/library/db/library_models.dart';
 import 'package:mixtape/core/library/db/library_repository.dart';
 import 'package:mixtape/core/library/demo_seeder.dart';
+import 'package:mixtape/core/library/direct_audio_downloader.dart';
 import 'package:mixtape/core/library/scanner/audio_permission_service.dart';
 import 'package:mixtape/core/library/scanner/library_scanner.dart';
+import 'package:mixtape/core/library/spotify_playlist_matcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Orchestrates the local-first music library, SQLite persistence, background
@@ -280,6 +282,94 @@ class LibraryController {
   ) async {
     await repository.reorderPlaylistTrack(playlistId, oldIndex, newIndex);
     await refreshFromDb();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Built-In Direct Audio / Cloud Link Downloader & Spotify Metadata Bridge
+  // ---------------------------------------------------------------------------
+
+  Future<AudioDownloadResult> downloadDirectAudioOrCloudUrl({
+    required String rawUrl,
+    String? customTitle,
+    String? customArtist,
+  }) async {
+    _emit(
+      _state.copyWith(
+        isScanning: true,
+        scanMessage: 'Downloading audio track...',
+      ),
+    );
+    try {
+      final res = await DirectAudioDownloader.downloadTrack(
+        rawUrl: rawUrl,
+        customTitle: customTitle,
+        customArtist: customArtist,
+      );
+      if (res.success && res.track != null) {
+        await repository.upsertTracks([res.track!]);
+        await refreshFromDb();
+      }
+      _emit(_state.copyWith(isScanning: false, scanMessage: res.message));
+      return res;
+    } catch (e) {
+      final msg = 'Download failed: $e';
+      _emit(_state.copyWith(isScanning: false, scanMessage: msg));
+      return AudioDownloadResult(success: false, message: msg);
+    }
+  }
+
+  Future<SpotifyMatchResult> importSpotifyOrTracklistPlaylist({
+    required String input,
+    String? customPlaylistName,
+  }) async {
+    _emit(
+      _state.copyWith(
+        isScanning: true,
+        scanMessage: 'Matching playlist tracks against local library...',
+      ),
+    );
+    try {
+      final extracted = await SpotifyPlaylistMatcher.extractMetadata(
+        input,
+        customPlaylistName: customPlaylistName,
+      );
+      final matchResult = SpotifyPlaylistMatcher.matchAgainstLibrary(
+        playlistName: extracted.playlistName,
+        entries: extracted.entries,
+        localTracks: _state.tracks,
+      );
+
+      if (matchResult.matchedTracks.isNotEmpty) {
+        final pl = await repository.createPlaylist(matchResult.playlistName);
+        for (final track in matchResult.matchedTracks) {
+          await repository.addTrackToPlaylist(pl.id, track.id);
+        }
+        await refreshFromDb();
+      }
+
+      _emit(
+        _state.copyWith(
+          isScanning: false,
+          scanMessage:
+              'Playlist "${matchResult.playlistName}": '
+              '${matchResult.matchedTracks.length} matched · '
+              '${matchResult.missingTracks.length} missing',
+        ),
+      );
+      return matchResult;
+    } catch (e) {
+      _emit(
+        _state.copyWith(
+          isScanning: false,
+          scanMessage: 'Playlist match error: $e',
+        ),
+      );
+      return const SpotifyMatchResult(
+        playlistName: 'Import Error',
+        matchedTracks: [],
+        missingTracks: [],
+      );
+    }
   }
 
   void _emit(LibraryState next) {

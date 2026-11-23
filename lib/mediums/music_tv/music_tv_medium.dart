@@ -33,7 +33,7 @@ class MusicTvMedium extends MediumDefinition {
 
   @override
   String get shortDescription =>
-      'MTV / MYX style broadcast HUD with animated lower-third track tickers.';
+      'Cable music broadcast HUD with animated lower-third track tickers.';
 
   @override
   String get audioCharacterLabel => 'Punchy TV broadcast EQ & gentle limiter';
@@ -76,7 +76,11 @@ class _MusicTvStage extends StatefulWidget {
 
 class _MusicTvStageState extends State<_MusicTvStage> {
   int _selectedChannelIndex = 0;
-  static const List<String> _channels = ['CH 23 · MTV', 'CH 24 · MYX', 'CH 25 · VH1'];
+  static const List<String> _channels = [
+    'CH 23 · POP TV',
+    'CH 24 · ROCK TV',
+    'CH 25 · RETRO TV',
+  ];
   bool _showColorBars = false;
   Timer? _staticBurstTimer;
 

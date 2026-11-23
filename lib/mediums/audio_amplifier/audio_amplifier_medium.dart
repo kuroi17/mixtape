@@ -205,7 +205,7 @@ class _AudioAmplifierStageState extends State<_AudioAmplifierStage> {
           const SizedBox(width: 8),
           const Expanded(
             child: Text(
-              'PIONEER SA-8800 HI-FI AMP',
+              'SA-8800 SILVER HI-FI AMP',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

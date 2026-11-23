@@ -588,7 +588,7 @@ class _CrtTvStageState extends State<_CrtTvStage>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('SONY / MIXTAPE',
+              const Text('CRT-90 / MIXTAPE',
                   style: TextStyle(
                       color: Color(0xFF586377),
                       fontSize: 9,

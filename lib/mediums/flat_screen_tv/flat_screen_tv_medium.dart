@@ -146,7 +146,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
           const SizedBox(width: 8),
           const Expanded(
             child: Text(
-              'BRAVIA KDL-46 HD WIDESCREEN',
+              'KDL-46 HD WIDESCREEN',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -290,7 +290,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'SONY',
+                        'MIXTAPE HD',
                         style: TextStyle(
                           color: Color(0xFF6E7A8E),
                           fontSize: 9,

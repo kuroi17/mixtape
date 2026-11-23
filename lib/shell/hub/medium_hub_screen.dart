@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mixtape/app/providers/audio_providers.dart';
 import 'package:mixtape/app/providers/library_providers.dart';
@@ -51,8 +52,53 @@ class MediumHubScreen extends ConsumerWidget {
     final tactile = ref.read(sfxHapticsProvider);
     final handler = ref.read(audioHandlerProvider);
 
-    return Scaffold(
-      body: AeroMeshBackground(
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final key = event.logicalKey;
+        if (key == LogicalKeyboardKey.space) {
+          tactile.trigger(TactileEvent.heavySwitch);
+          if (playback.isPlaying) {
+            unawaited(handler.pause());
+          } else {
+            unawaited(handler.play());
+          }
+          return KeyEventResult.handled;
+        } else if (key == LogicalKeyboardKey.keyL) {
+          tactile.trigger(TactileEvent.click);
+          unawaited(SharedLibrarySheet.show(context));
+          return KeyEventResult.handled;
+        } else if (key == LogicalKeyboardKey.keyD) {
+          tactile.trigger(TactileEvent.click);
+          unawaited(
+            ref
+                .read(appSettingsControllerProvider)
+                .setDspBypass(!settings.dspBypassEnabled),
+          );
+          return KeyEventResult.handled;
+        }
+        final digitMap = <LogicalKeyboardKey, int>{
+          LogicalKeyboardKey.digit1: 0,
+          LogicalKeyboardKey.digit2: 1,
+          LogicalKeyboardKey.digit3: 2,
+          LogicalKeyboardKey.digit4: 3,
+          LogicalKeyboardKey.digit5: 4,
+          LogicalKeyboardKey.digit6: 5,
+          LogicalKeyboardKey.digit7: 6,
+          LogicalKeyboardKey.digit8: 7,
+          LogicalKeyboardKey.digit9: 8,
+          LogicalKeyboardKey.digit0: 9,
+        };
+        final idx = digitMap[key];
+        if (idx != null && idx < MediumRegistry.all.length) {
+          unawaited(_openMedium(context, ref, MediumRegistry.all[idx]));
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Scaffold(
+        body: AeroMeshBackground(
         child: SafeArea(
           child: OrientationBuilder(
             builder: (context, orientation) {
@@ -352,6 +398,7 @@ class MediumHubScreen extends ConsumerWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }
