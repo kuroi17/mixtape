@@ -137,7 +137,18 @@ class _RadioBoomboxStageState extends State<_RadioBoomboxStage> {
 
   @override
   void dispose() {
-    _staticBurstTimer?.cancel();
+    if (_staticBurstTimer != null) {
+      _staticBurstTimer?.cancel();
+      final profile = widget.stage.dsp.profile;
+      widget.stage.audioEngine.applyDspProfile(
+        profile.copyWith(
+          ambientTexture: _isAmMode
+              ? AmbientTextureId.radioStatic
+              : AmbientTextureId.none,
+          ambientVolume: _isAmMode ? 0.08 : 0.0,
+        ),
+      );
+    }
     super.dispose();
   }
 

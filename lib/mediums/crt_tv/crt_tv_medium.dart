@@ -359,8 +359,10 @@ class _CrtTvStageState extends State<_CrtTvStage>
                   Positioned.fill(child: _buildCrtScreenContent()),
                   Positioned.fill(
                     child: IgnorePointer(
-                      child: CustomPaint(
-                        painter: _CrtScanlinesPainter(),
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: _CrtScanlinesPainter(),
+                        ),
                       ),
                     ),
                   ),
@@ -442,10 +444,12 @@ class _CrtTvStageState extends State<_CrtTvStage>
             ),
           ),
           Positioned.fill(
-            child: CustomPaint(
-              painter: _CrtOscilloscopePainter(
-                meterLevel: isPlaying ? meter.leftLevel : 0.05,
-                isPlaying: isPlaying,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _CrtOscilloscopePainter(
+                  meterLevel: isPlaying ? meter.leftLevel : 0.05,
+                  isPlaying: isPlaying,
+                ),
               ),
             ),
           ),
@@ -741,14 +745,14 @@ class _CrtTvStageState extends State<_CrtTvStage>
 }
 
 class _CrtScanlinesPainter extends CustomPainter {
+  static final Paint _linePaint = Paint()
+    ..color = Colors.black.withValues(alpha: 0.28)
+    ..strokeWidth = 1.0;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.28)
-      ..strokeWidth = 1.0;
-
     for (double y = 0; y < size.height; y += 3.0) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), _linePaint);
     }
   }
 
@@ -765,18 +769,18 @@ class _CrtOscilloscopePainter extends CustomPainter {
   final double meterLevel;
   final bool isPlaying;
 
+  static final Paint _scopePaint = Paint()
+    ..color = const Color(0xFF38FF68).withValues(alpha: 0.8)
+    ..strokeWidth = 2.0
+    ..style = PaintingStyle.stroke;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFF38FF68).withValues(alpha: 0.8)
-      ..strokeWidth = 2.0
-      ..style = PaintingStyle.stroke;
-
     final path = Path();
     final midY = size.height / 2;
     path.moveTo(0, midY);
 
-    final points = 80;
+    const points = 80;
     for (int i = 0; i < points; i++) {
       final x = (i / (points - 1)) * size.width;
       final wave = isPlaying
@@ -788,7 +792,7 @@ class _CrtOscilloscopePainter extends CustomPainter {
       path.lineTo(x, midY + wave);
     }
 
-    canvas.drawPath(path, paint);
+    canvas.drawPath(path, _scopePaint);
   }
 
   @override

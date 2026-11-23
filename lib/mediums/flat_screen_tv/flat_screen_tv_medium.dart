@@ -389,11 +389,13 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
         ),
         // Real-time audio wave visualizer
         Positioned.fill(
-          child: CustomPaint(
-            painter: _FlatTvWaveVisualizerPainter(
-              level: isPlaying ? meter.leftLevel : 0.05,
-              rightLevel: isPlaying ? meter.rightLevel : 0.05,
-              isPlaying: isPlaying,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: _FlatTvWaveVisualizerPainter(
+                level: isPlaying ? meter.leftLevel : 0.05,
+                rightLevel: isPlaying ? meter.rightLevel : 0.05,
+                isPlaying: isPlaying,
+              ),
             ),
           ),
         ),
@@ -817,21 +819,21 @@ class _FlatTvWaveVisualizerPainter extends CustomPainter {
   final double rightLevel;
   final bool isPlaying;
 
+  static final Paint _wavePaint = Paint()
+    ..color = const Color(0xFF4BB8FF).withValues(alpha: 0.35)
+    ..strokeWidth = 2.0
+    ..style = PaintingStyle.stroke;
+
+  static final Paint _glowPaint = Paint()
+    ..color = const Color(0xFF4BB8FF).withValues(alpha: 0.12)
+    ..strokeWidth = 6.0
+    ..style = PaintingStyle.stroke;
+
   @override
   void paint(Canvas canvas, Size size) {
     if (!isPlaying) return;
 
     final centerY = size.height * 0.75;
-    final wavePaint = Paint()
-      ..color = const Color(0xFF4BB8FF).withValues(alpha: 0.35)
-      ..strokeWidth = 2.0
-      ..style = PaintingStyle.stroke;
-
-    final glowPaint = Paint()
-      ..color = const Color(0xFF4BB8FF).withValues(alpha: 0.12)
-      ..strokeWidth = 6.0
-      ..style = PaintingStyle.stroke;
-
     final path = Path();
     final points = 32;
     final dx = size.width / points;
@@ -849,8 +851,8 @@ class _FlatTvWaveVisualizerPainter extends CustomPainter {
       }
     }
 
-    canvas.drawPath(path, glowPaint);
-    canvas.drawPath(path, wavePaint);
+    canvas.drawPath(path, _glowPaint);
+    canvas.drawPath(path, _wavePaint);
   }
 
   @override

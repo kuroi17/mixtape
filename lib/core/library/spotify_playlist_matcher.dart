@@ -207,7 +207,7 @@ class SpotifyPlaylistMatcher {
       final entries = <ExternalTrackEntry>[];
 
       // Convert open.spotify.com/playlist/<id> -> open.spotify.com/embed/playlist/<id>
-      final segments = spotifyUri.pathSegments;
+      final segments = spotifyUri.pathSegments.where((s) => s.isNotEmpty).toList();
       if (segments.length >= 2) {
         final type = segments[segments.length - 2];
         final id = segments.last;

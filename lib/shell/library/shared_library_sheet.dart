@@ -915,7 +915,7 @@ class _AeroPlaylistDetailScreenState
                             itemBuilder: (context, idx) {
                               final track = _tracks[idx];
                               return ListTile(
-                                key: ValueKey(track.id),
+                                key: ValueKey('${track.id}_$idx'),
                                 dense: true,
                                 leading: _ArtworkThumb(
                                   track: track,

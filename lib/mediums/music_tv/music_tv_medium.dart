@@ -124,7 +124,16 @@ class _MusicTvStageState extends State<_MusicTvStage> {
 
   @override
   void dispose() {
-    _staticBurstTimer?.cancel();
+    if (_staticBurstTimer != null) {
+      _staticBurstTimer?.cancel();
+      final currentProfile = widget.stage.dsp.profile;
+      widget.stage.audioEngine.applyDspProfile(
+        currentProfile.copyWith(
+          ambientTexture: AmbientTextureId.none,
+          ambientVolume: 0.0,
+        ),
+      );
+    }
     super.dispose();
   }
 
@@ -377,10 +386,12 @@ class _MusicTvStageState extends State<_MusicTvStage> {
         ),
         // Live audio spectrum visualizer overlay
         Positioned.fill(
-          child: CustomPaint(
-            painter: _MusicTvSpectrumPainter(
-              leftLevel: meter.leftLevel,
-              rightLevel: meter.rightLevel,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: _MusicTvSpectrumPainter(
+                leftLevel: meter.leftLevel,
+                rightLevel: meter.rightLevel,
+              ),
             ),
           ),
         ),
@@ -643,13 +654,14 @@ class _MusicTvSpectrumPainter extends CustomPainter {
   final double leftLevel;
   final double rightLevel;
 
+  static final Paint _barPaint = Paint()
+    ..color = const Color(0xFFFF5C8A).withValues(alpha: 0.3)
+    ..style = PaintingStyle.fill;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final bars = 24;
+    const bars = 24;
     final barWidth = size.width / bars;
-    final paint = Paint()
-      ..color = const Color(0xFFFF5C8A).withValues(alpha: 0.3)
-      ..style = PaintingStyle.fill;
 
     for (var i = 0; i < bars; i++) {
       final ratio = i / bars;
@@ -661,7 +673,7 @@ class _MusicTvSpectrumPainter extends CustomPainter {
         barWidth - 4,
         h,
       );
-      canvas.drawRect(r, paint);
+      canvas.drawRect(r, _barPaint);
     }
   }
 

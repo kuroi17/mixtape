@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
@@ -24,45 +25,51 @@ class MixtapeAudioHandler extends BaseAudioHandler
   bool _resumeAfterInterruption = false;
 
   Future<void> _configureAudioSession() async {
-    if (kIsWeb) return;
-    final session = await AudioSession.instance;
-    _session = session;
-    await session.configure(const AudioSessionConfiguration.music());
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS && !Platform.isMacOS)) {
+      return;
+    }
+    try {
+      final session = await AudioSession.instance;
+      _session = session;
+      await session.configure(const AudioSessionConfiguration.music());
 
-    // Pause immediately when headphones or Bluetooth audio disconnect.
-    _noisySub = session.becomingNoisyEventStream.listen((_) {
-      if (engine.snapshot.isPlaying) {
-        unawaited(pause());
-      }
-    });
-
-    // Handle phone calls, navigation ducking, and other apps taking focus.
-    _interruptionSub = session.interruptionEventStream.listen((event) {
-      if (event.begin) {
-        switch (event.type) {
-          case AudioInterruptionType.duck:
-            engine.setDucking(true);
-          case AudioInterruptionType.pause:
-          case AudioInterruptionType.unknown:
-            _resumeAfterInterruption = engine.snapshot.isPlaying;
-            if (_resumeAfterInterruption) {
-              unawaited(pause());
-            }
+      // Pause immediately when headphones or Bluetooth audio disconnect.
+      _noisySub = session.becomingNoisyEventStream.listen((_) {
+        if (engine.snapshot.isPlaying) {
+          unawaited(pause());
         }
-      } else {
-        switch (event.type) {
-          case AudioInterruptionType.duck:
-            engine.setDucking(false);
-          case AudioInterruptionType.pause:
-            if (_resumeAfterInterruption) {
+      });
+
+      // Handle phone calls, navigation ducking, and other apps taking focus.
+      _interruptionSub = session.interruptionEventStream.listen((event) {
+        if (event.begin) {
+          switch (event.type) {
+            case AudioInterruptionType.duck:
+              engine.setDucking(true);
+            case AudioInterruptionType.pause:
+            case AudioInterruptionType.unknown:
+              _resumeAfterInterruption = engine.snapshot.isPlaying;
+              if (_resumeAfterInterruption) {
+                unawaited(pause());
+              }
+          }
+        } else {
+          switch (event.type) {
+            case AudioInterruptionType.duck:
+              engine.setDucking(false);
+            case AudioInterruptionType.pause:
+              if (_resumeAfterInterruption) {
+                _resumeAfterInterruption = false;
+                unawaited(play());
+              }
+            case AudioInterruptionType.unknown:
               _resumeAfterInterruption = false;
-              unawaited(play());
-            }
-          case AudioInterruptionType.unknown:
-            _resumeAfterInterruption = false;
+          }
         }
-      }
-    });
+      });
+    } catch (e) {
+      debugPrint('AudioSession configuration skipped: $e');
+    }
   }
 
   void _broadcastSnapshot(PlaybackSnapshot snap) {
@@ -189,7 +196,7 @@ class MixtapeAudioHandler extends BaseAudioHandler
 
 /// Initializes [AudioService] with [MixtapeAudioHandler].
 Future<MixtapeAudioHandler> initMixtapeAudioService(AudioEngine engine) async {
-  if (kIsWeb) {
+  if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS && !Platform.isMacOS)) {
     return MixtapeAudioHandler(engine);
   }
   return AudioService.init(

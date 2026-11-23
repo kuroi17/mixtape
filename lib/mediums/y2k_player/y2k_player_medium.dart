@@ -24,6 +24,8 @@ class Y2kPlayerMedium extends MediumDefinition {
   static const String _grainAsset =
       'assets/mediums/y2k_player/anodized_grain.jpg';
 
+  static final Float32List _zeroBins = Float32List(32);
+
   static const DspProfile tinySpeakerProfile = DspProfile(
     id: 'y2k_tiny_speaker',
     name: 'Y2K Tiny Speaker',
@@ -743,16 +745,18 @@ class _Y2kLcdDisplay extends StatelessWidget {
                       // Live pixel spectrum analyzer (pauses cleanly when not playing)
                       SizedBox(
                         height: isWide ? 34 : 24,
-                        child: CustomPaint(
-                          painter: _PixelFftPainter(
-                            bins: playback.isPlaying
-                                ? stage.meter.fftBins
-                                : Float32List(32),
-                            barCount: isWide ? 22 : 16,
-                            barColor: barColor,
-                            gridColor: inkMain.withValues(alpha: 0.12),
+                        child: RepaintBoundary(
+                          child: CustomPaint(
+                            painter: _PixelFftPainter(
+                              bins: playback.isPlaying
+                                  ? stage.meter.fftBins
+                                  : Y2kPlayerMedium._zeroBins,
+                              barCount: isWide ? 22 : 16,
+                              barColor: barColor,
+                              gridColor: inkMain.withValues(alpha: 0.12),
+                            ),
+                            child: const SizedBox.expand(),
                           ),
-                          child: const SizedBox.expand(),
                         ),
                       ),
                       const SizedBox(height: 5),

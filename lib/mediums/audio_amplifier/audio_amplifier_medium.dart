@@ -523,11 +523,13 @@ class _AudioAmplifierStageState extends State<_AudioAmplifierStage> {
             ),
           ),
           Positioned.fill(
-            child: CustomPaint(
-              painter: _DualVuNeedlesPainter(
-                leftLevel: leftLevel,
-                rightLevel: rightLevel,
-                isPowerOn: _isPowerOn,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _DualVuNeedlesPainter(
+                  leftLevel: leftLevel,
+                  rightLevel: rightLevel,
+                  isPowerOn: _isPowerOn,
+                ),
               ),
             ),
           ),
@@ -774,18 +776,18 @@ class _DualVuNeedlesPainter extends CustomPainter {
   final double rightLevel;
   final bool isPowerOn;
 
+  static final Paint _needlePaint = Paint()
+    ..color = const Color(0xFF1A1A1A)
+    ..strokeWidth = 1.6
+    ..strokeCap = StrokeCap.round;
+
+  static final Paint _hubPaint = Paint()
+    ..color = const Color(0xFFD49A4A)
+    ..style = PaintingStyle.fill;
+
   @override
   void paint(Canvas canvas, Size size) {
     if (!isPowerOn) return;
-
-    final needlePaint = Paint()
-      ..color = const Color(0xFF1A1A1A)
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-
-    final hubPaint = Paint()
-      ..color = const Color(0xFFD49A4A)
-      ..style = PaintingStyle.fill;
 
     // Left Meter
     final leftCenterX = size.width * 0.25;
@@ -796,8 +798,8 @@ class _DualVuNeedlesPainter extends CustomPainter {
     final leftTipX = leftCenterX + math.sin(leftAngle) * needleLen;
     final leftTipY = pivotY - math.cos(leftAngle) * needleLen;
     canvas.drawLine(
-        Offset(leftCenterX, pivotY), Offset(leftTipX, leftTipY), needlePaint);
-    canvas.drawCircle(Offset(leftCenterX, pivotY), 3.5, hubPaint);
+        Offset(leftCenterX, pivotY), Offset(leftTipX, leftTipY), _needlePaint);
+    canvas.drawCircle(Offset(leftCenterX, pivotY), 3.5, _hubPaint);
 
     // Right Meter
     final rightCenterX = size.width * 0.74;
@@ -805,8 +807,8 @@ class _DualVuNeedlesPainter extends CustomPainter {
     final rightTipX = rightCenterX + math.sin(rightAngle) * needleLen;
     final rightTipY = pivotY - math.cos(rightAngle) * needleLen;
     canvas.drawLine(Offset(rightCenterX, pivotY), Offset(rightTipX, rightTipY),
-        needlePaint);
-    canvas.drawCircle(Offset(rightCenterX, pivotY), 3.5, hubPaint);
+        _needlePaint);
+    canvas.drawCircle(Offset(rightCenterX, pivotY), 3.5, _hubPaint);
   }
 
   @override

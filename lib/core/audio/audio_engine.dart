@@ -126,6 +126,7 @@ class AudioEngine {
   AmbientTextureId _playingTextureId = AmbientTextureId.none;
   SoundHandle? _activeTextureHandle;
 
+  final Float32List _fftBinsBuffer = Float32List(32);
   StreamSubscription<AudioVisualizationData>? _vizSub;
   Timer? _positionTimer;
   int _loadGeneration = 0;
@@ -219,17 +220,16 @@ class AudioEngine {
       final fft = data.fftData;
       if (fft == null || fft.isEmpty) return;
 
-      final bins = Float32List(32);
-      final step = (fft.length / bins.length).floor().clamp(1, fft.length);
-      for (var i = 0; i < bins.length; i++) {
+      final step = (fft.length / 32).floor().clamp(1, fft.length);
+      for (var i = 0; i < 32; i++) {
         final idx = (i * step).clamp(0, fft.length - 1);
-        bins[i] = fft[idx].clamp(0.0, 1.0);
+        _fftBinsBuffer[i] = fft[idx].clamp(0.0, 1.0);
       }
       final left = bus.getChannelVolume(0).clamp(0.0, 1.0);
       final right = bus.getChannelVolume(1).clamp(0.0, 1.0);
 
       _meterController.add(
-        AudioMeterSnapshot(fftBins: bins, leftLevel: left, rightLevel: right),
+        AudioMeterSnapshot(fftBins: _fftBinsBuffer, leftLevel: left, rightLevel: right),
       );
     });
   }

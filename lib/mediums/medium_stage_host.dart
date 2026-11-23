@@ -147,25 +147,10 @@ class _MediumStageHostState extends ConsumerState<MediumStageHost> {
     final dsp =
         ref.watch(dspStateProvider).asData?.value ??
         ref.read(audioEngineProvider).dspState;
-    final meter =
-        ref.watch(audioMeterProvider).asData?.value ??
-        AudioMeterSnapshot.zero();
 
     final medium = MediumRegistry.byId(_activeMediumId);
     final settingsCtrl = ref.read(appSettingsControllerProvider);
     final tactile = ref.read(sfxHapticsProvider);
-
-    final stageContext = MediumStageContext(
-      playback: playback,
-      dsp: dsp,
-      meter: meter,
-      audioEngine: ref.read(audioEngineProvider),
-      audioHandler: ref.read(audioHandlerProvider),
-      tactile: tactile,
-      openLibrary: _openLibrarySheet,
-      openMediumHub: _returnToHub,
-      openSettings: _openSettings,
-    );
 
     return Focus(
       focusNode: _keyboardFocusNode,
@@ -177,9 +162,6 @@ class _MediumStageHostState extends ConsumerState<MediumStageHost> {
             child: OrientationBuilder(
               builder: (context, orientation) {
                 final isLandscape = orientation == Orientation.landscape;
-                final mediumView = isLandscape
-                    ? medium.buildLandscape(context, stageContext)
-                    : medium.buildPortrait(context, stageContext);
 
                 return Column(
                   children: [
@@ -202,7 +184,29 @@ class _MediumStageHostState extends ConsumerState<MediumStageHost> {
                       },
                       onOpenSettings: _openSettings,
                     ),
-                    Expanded(child: mediumView),
+                    Expanded(
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final meter =
+                              ref.watch(audioMeterProvider).asData?.value ??
+                              AudioMeterSnapshot.zero();
+                          final stageContext = MediumStageContext(
+                            playback: playback,
+                            dsp: dsp,
+                            meter: meter,
+                            audioEngine: ref.read(audioEngineProvider),
+                            audioHandler: ref.read(audioHandlerProvider),
+                            tactile: tactile,
+                            openLibrary: _openLibrarySheet,
+                            openMediumHub: _returnToHub,
+                            openSettings: _openSettings,
+                          );
+                          return isLandscape
+                              ? medium.buildLandscape(context, stageContext)
+                              : medium.buildPortrait(context, stageContext);
+                        },
+                      ),
+                    ),
                   ],
                 );
               },

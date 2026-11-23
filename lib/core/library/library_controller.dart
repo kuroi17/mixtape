@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 import 'package:mixtape/core/audio/audio_engine.dart';
 import 'package:mixtape/core/audio/audio_track.dart';
 import 'package:mixtape/core/library/db/library_models.dart';
@@ -307,6 +308,8 @@ class LibraryController {
       );
       if (res.success && res.track != null) {
         await repository.upsertTracks([res.track!]);
+        final downloadFolder = p.dirname(res.track!.sourcePath);
+        await repository.addWatchedFolder(downloadFolder);
         await refreshFromDb();
       }
       _emit(_state.copyWith(isScanning: false, scanMessage: res.message));

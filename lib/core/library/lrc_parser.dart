@@ -67,7 +67,7 @@ class LrcParser {
       if (matches.isEmpty) continue;
 
       final lyricText = trimmed.replaceAll(_timeTagRegex, '').trim();
-      if (lyricText.isEmpty) continue;
+      final resolvedText = lyricText.isEmpty ? '♪' : lyricText;
 
       for (final match in matches) {
         final minutes = int.tryParse(match.group(1) ?? '0') ?? 0;
@@ -89,7 +89,7 @@ class LrcParser {
               seconds: seconds,
               milliseconds: milliseconds,
             ),
-            text: lyricText,
+            text: resolvedText,
           ),
         );
       }
@@ -143,6 +143,13 @@ class LrcParser {
     required AudioTrack? track,
   }) {
     if (lines.isNotEmpty) {
+      if (position < lines.first.timestamp) {
+        return ActiveLyricFrame(
+          currentLine: '♪ INTRO ♪',
+          nextLine: lines.first.text,
+          hasRealLrc: true,
+        );
+      }
       int activeIndex = 0;
       for (int i = 0; i < lines.length; i++) {
         if (position >= lines[i].timestamp) {

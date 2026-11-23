@@ -84,11 +84,30 @@ class LibraryRepository {
     final now = DateTime.now().millisecondsSinceEpoch;
     final batch = db.batch();
     for (final track in tracks) {
-      batch.insert(
-        'tracks',
-        trackToRow(track, dateAddedMs: now),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      final row = trackToRow(track, dateAddedMs: now);
+      batch.rawInsert('''
+        INSERT INTO tracks (id, file_path, title, artist, album, duration_ms, artwork_cache_path, format, is_asset, is_demo, date_added)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(file_path) DO UPDATE SET
+          title = excluded.title,
+          artist = excluded.artist,
+          album = excluded.album,
+          duration_ms = excluded.duration_ms,
+          artwork_cache_path = COALESCE(excluded.artwork_cache_path, tracks.artwork_cache_path),
+          format = excluded.format
+      ''', [
+        row['id'],
+        row['file_path'],
+        row['title'],
+        row['artist'],
+        row['album'],
+        row['duration_ms'],
+        row['artwork_cache_path'],
+        row['format'],
+        row['is_asset'],
+        row['is_demo'],
+        row['date_added'],
+      ]);
     }
     await batch.commit(noResult: true);
   }
