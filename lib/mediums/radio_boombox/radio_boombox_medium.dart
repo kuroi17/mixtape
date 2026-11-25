@@ -1,22 +1,24 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:mixtape/core/audio/audio_engine.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
-import 'package:mixtape/mediums/shared/track_artwork.dart';
 
-/// Wave 2 Medium 5: FM/AM Radio Boombox (1980s).
+/// Wave 2 Medium 5: 1980s Silver Twin-Speaker Radio Boombox.
 ///
-/// Authentic silver twin-speaker boombox featuring:
-/// - Real-time bass-pulsing dual woofer cones responding dynamically to audio transients
-/// - Interactive horizontal FM/AM tuning scale with draggable amber needle
-/// - Station seek sweep with real-time analog carrier static transitions
-/// - Live FM (wide stereo warmth) vs AM (narrow bandpass) DSP toggle
-/// - Heavy chrome mechanical push-keys and telescopic antenna
+/// Built via true paper layering on authentic Pinterest cutouts:
+/// - `boombox_body_cutout.png` (authentic 1980s silver dual-woofer boombox)
+/// - `woofer_cone.png` (pulsing left/right woofers driven via scoped ValueListenableBuilder)
+/// - Live draggable glowing amber needle over the real frequency tuning glass
+/// - Direct hardware touch hitboxes over the real mechanical chrome piano keys
 class RadioBoomboxMedium extends MediumDefinition {
   const RadioBoomboxMedium();
 
+  static const String _boomboxBodyAsset =
+      'assets/mediums/radio_boombox/boombox_body_cutout.png';
   static const String _wooferAsset =
       'assets/mediums/radio_boombox/woofer_cone.png';
 
@@ -31,7 +33,7 @@ class RadioBoomboxMedium extends MediumDefinition {
 
   @override
   String get shortDescription =>
-      'Dual-speaker silver boombox with illuminated tuning dial & static.';
+      'Authentic 1980s silver boombox with pulsing twin woofers & analog tuner.';
 
   @override
   String get audioCharacterLabel => 'FM radio warmth / AM narrow bandpass';
@@ -74,38 +76,32 @@ class _RadioBoomboxStage extends StatefulWidget {
 
 class _RadioBoomboxStageState extends State<_RadioBoomboxStage> {
   bool _isAmMode = false;
-  double _tuningPosition = 0.45; // 0.0 to 1.0 along frequency rail
-  bool _isAntennaExtended = true;
+  double _tuningPosition = 0.45;
   Timer? _staticBurstTimer;
 
   void _toggleBand(bool amMode) {
+    if (_isAmMode == amMode) return;
     widget.stage.tactile.trigger(TactileEvent.heavySwitch);
-    setState(() {
-      _isAmMode = amMode;
-    });
-    if (_isAmMode) {
-      widget.stage.audioEngine.applyDspProfile(DspPresets.radioAm);
-    } else {
-      widget.stage.audioEngine.applyDspProfile(DspPresets.radioFm);
-    }
+    setState(() => _isAmMode = amMode);
+    widget.stage.audioEngine.applyDspProfile(
+      _isAmMode ? DspPresets.radioAm : DspPresets.radioFm,
+    );
   }
 
   void _onTuningDrag(double newPos) {
     final clamped = newPos.clamp(0.0, 1.0);
-    setState(() {
-      _tuningPosition = clamped;
-    });
+    setState(() => _tuningPosition = clamped);
     widget.stage.tactile.trigger(TactileEvent.wheelTick);
-
-    // Trigger brief radio static texture burst during sweep
     _triggerTuningStatic();
 
-    // Map frequency position to track index in playlist
     final queue = widget.stage.playback.queue;
     if (queue.isNotEmpty) {
-      final targetIndex = ((clamped * queue.length).floor()).clamp(0, queue.length - 1);
+      final targetIndex = (clamped * queue.length).floor().clamp(
+        0,
+        queue.length - 1,
+      );
       if (targetIndex != widget.stage.playback.currentIndex) {
-        widget.stage.audioHandler.skipToQueueItem(targetIndex);
+        unawaited(widget.stage.audioHandler.skipToQueueItem(targetIndex));
       }
     }
   }
@@ -116,11 +112,12 @@ class _RadioBoomboxStageState extends State<_RadioBoomboxStage> {
     widget.stage.audioEngine.applyDspProfile(
       currentProfile.copyWith(
         ambientTexture: AmbientTextureId.radioStatic,
-        ambientVolume: 0.25,
+        ambientVolume: 0.24,
       ),
     );
 
     _staticBurstTimer = Timer(const Duration(milliseconds: 350), () {
+      _staticBurstTimer = null;
       if (mounted) {
         final profile = widget.stage.dsp.profile;
         widget.stage.audioEngine.applyDspProfile(
@@ -152,757 +149,438 @@ class _RadioBoomboxStageState extends State<_RadioBoomboxStage> {
     super.dispose();
   }
 
+  String get _frequencyReadout {
+    if (_isAmMode) {
+      final khz = (550 + _tuningPosition * 1050).round();
+      return 'AM $khz kHz';
+    }
+    final mhz = (88.0 + _tuningPosition * 20.0).toStringAsFixed(1);
+    return 'FM $mhz MHz';
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xFF111317),
-      child: SafeArea(
-        child: Column(
-          children: [
-            _buildBoomboxHeader(),
-            Expanded(
-              child: widget.isLandscape
-                  ? _buildLandscapeBoombox()
-                  : _buildPortraitRadio(),
-            ),
-          ],
-        ),
-      ),
+    return widget.isLandscape ? _buildLandscape() : _buildPortrait();
+  }
+
+  Widget _buildLandscape() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+      child: Center(child: _buildAuthenticBoombox(maxWidth: 820)),
     );
   }
 
-  Widget _buildBoomboxHeader() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFF222731), width: 1)),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back, color: Color(0xFF8E95A5)),
-            tooltip: 'Return to Hub',
-            onPressed: widget.stage.openMediumHub,
-          ),
-          const SizedBox(width: 8),
-          const Icon(Icons.radio, color: Color(0xFFE86452), size: 18),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              _isAmMode ? 'AM 550–1600 kHz' : 'FM 88–108 MHz BOOMBOX',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFFE1E5EE),
-                fontSize: 11,
-                letterSpacing: 1.5,
-                fontWeight: FontWeight.w700,
-                fontFamily: 'monospace',
-              ),
-            ),
-          ),
-          IconButton(
-            icon: Icon(
-              _isAntennaExtended ? Icons.network_cell : Icons.signal_cellular_0_bar,
-              color: const Color(0xFFE86452),
-              size: 20,
-            ),
-            tooltip: 'Telescopic Antenna',
-            onPressed: () {
-              widget.stage.tactile.trigger(TactileEvent.click);
-              setState(() {
-                _isAntennaExtended = !_isAntennaExtended;
-              });
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.queue_music, color: Color(0xFF8E95A5)),
-            tooltip: 'Audio Library',
-            onPressed: widget.stage.openLibrary,
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings, color: Color(0xFF8E95A5)),
-            tooltip: 'Settings',
-            onPressed: widget.stage.openSettings,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildPortrait() {
+    final playback = widget.stage.playback;
+    final track = playback.currentTrack;
 
-  Widget _buildLandscapeBoombox() {
-    final meter = widget.stage.meter;
-    final isPlaying = widget.stage.playback.isPlaying;
-    final leftBass = isPlaying ? meter.leftLevel : 0.0;
-    final rightBass = isPlaying ? meter.rightLevel : 0.0;
-
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        constraints: const BoxConstraints(maxWidth: 880, maxHeight: 295),
-        decoration: BoxDecoration(
-          color: const Color(0xFFD6DBE4),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF9EA7B8), width: 3),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.8),
-              blurRadius: 26,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(13),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFFEAEFF7),
-                      Color(0xFFCFD5E2),
-                      Color(0xFFB0B8C8),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildTuningSection(compact: true),
-                  const SizedBox(height: 6),
-                  Expanded(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        _buildWooferSpeaker(
-                          size: 76,
-                          bassLevel: leftBass,
-                          label: 'LEFT CH',
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(child: _buildCenterMediaBay(compact: true)),
-                        const SizedBox(width: 10),
-                        _buildWooferSpeaker(
-                          size: 76,
-                          bassLevel: rightBass,
-                          label: 'RIGHT CH',
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  _buildPianoButtonsRow(compact: true),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPortraitRadio() {
-    final meter = widget.stage.meter;
-    final isPlaying = widget.stage.playback.isPlaying;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
       child: Column(
         children: [
+          // Top centerpiece: Authentic 1980s Silver Boombox Cutout
+          Expanded(
+            flex: 6,
+            child: Center(child: _buildAuthenticBoombox(maxWidth: 520)),
+          ),
+          const SizedBox(height: 12),
+          // Lower Tactile Tuner & Band Strip for comfortable one-thumb phone control
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFCFD6E2),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFF95A0B2), width: 3),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.6),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+              color: const Color(0xFF171A21),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFF333946)),
             ),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                _buildTuningSection(),
-                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0A0D12),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: const Color(0xFFE86452)),
+                      ),
+                      child: Text(
+                        _frequencyReadout,
+                        style: const TextStyle(
+                          color: Color(0xFFFFA552),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        track?.title ?? 'Slide dial to tune station',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _BandChip(
+                      label: 'FM',
+                      active: !_isAmMode,
+                      onTap: () => _toggleBand(false),
+                    ),
+                    const SizedBox(width: 4),
+                    _BandChip(
+                      label: 'AM',
+                      active: _isAmMode,
+                      onTap: () => _toggleBand(true),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    activeTrackColor: const Color(0xFFE86452),
+                    inactiveTrackColor: const Color(0xFF2D3340),
+                    thumbColor: const Color(0xFFFFB74D),
+                    trackHeight: 4,
+                  ),
+                  child: Slider(
+                    value: _tuningPosition,
+                    onChanged: _onTuningDrag,
+                  ),
+                ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    _buildWooferSpeaker(
-                      size: 125,
-                      bassLevel: isPlaying ? meter.leftLevel : 0.0,
-                      label: 'L',
+                    IconButton(
+                      icon: const Icon(
+                        Icons.skip_previous,
+                        color: Color(0xFFD5DCE8),
+                      ),
+                      onPressed: () {
+                        widget.stage.tactile.trigger(TactileEvent.click);
+                        unawaited(widget.stage.audioHandler.skipToPrevious());
+                      },
                     ),
-                    _buildWooferSpeaker(
-                      size: 125,
-                      bassLevel: isPlaying ? meter.rightLevel : 0.0,
-                      label: 'R',
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFE86452),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: () {
+                        widget.stage.tactile.trigger(TactileEvent.heavySwitch);
+                        if (playback.isPlaying) {
+                          unawaited(widget.stage.audioHandler.pause());
+                        } else {
+                          unawaited(widget.stage.audioHandler.play());
+                        }
+                      },
+                      icon: Icon(
+                        playback.isPlaying ? Icons.pause : Icons.play_arrow,
+                      ),
+                      label: Text(playback.isPlaying ? 'PAUSE' : 'PLAY'),
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.skip_next,
+                        color: Color(0xFFD5DCE8),
+                      ),
+                      onPressed: () {
+                        widget.stage.tactile.trigger(TactileEvent.click);
+                        unawaited(widget.stage.audioHandler.skipToNext());
+                      },
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                _buildStationReadout(),
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          _buildPianoButtonsRow(),
-          const SizedBox(height: 16),
-          _buildRadioKnobControls(),
         ],
       ),
     );
   }
 
-  Widget _buildTuningSection({bool compact = false}) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final railWidth = constraints.maxWidth;
-        final needleX = (_tuningPosition * (railWidth - 30)).clamp(0.0, railWidth - 30);
+  /// Authentic 1980s Silver Boombox (`boombox_body_cutout.png`, 786x504)
+  /// with paper-layered live pulsing woofer cones, draggable analog tuner needle,
+  /// and hardware key hitboxes.
+  Widget _buildAuthenticBoombox({required double maxWidth}) {
+    final isPlaying = widget.stage.playback.isPlaying;
 
-        return GestureDetector(
-          onHorizontalDragUpdate: (details) {
-            final localX = details.localPosition.dx;
-            final pos = (localX / railWidth).clamp(0.0, 1.0);
-            _onTuningDrag(pos);
-          },
-          child: Container(
-            height: compact ? 46 : 60,
-            decoration: BoxDecoration(
-              color: const Color(0xFF0C1014),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFF333B48), width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFFE86452).withValues(alpha: 0.15),
-                  blurRadius: 10,
-                ),
-              ],
-            ),
-            child: Stack(
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: AspectRatio(
+        aspectRatio: 786.0 / 504.0,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final h = constraints.maxHeight;
+            final wooferDia = w * 0.285;
+
+            return Stack(
               children: [
+                // Layer 1: Authentic Pinterest Boombox Transparent Cutout
                 Positioned.fill(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: compact ? 3 : 6,
+                  child: RepaintBoundary(
+                    child: Image.asset(
+                      RadioBoomboxMedium._boomboxBodyAsset,
+                      fit: BoxFit.fill,
+                      cacheWidth: 960,
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('FM',
-                                style: TextStyle(
-                                    color: !_isAmMode
-                                        ? const Color(0xFFFF5A43)
-                                        : const Color(0xFF555F70),
-                                    fontSize: compact ? 9 : 10,
-                                    fontWeight: FontWeight.bold)),
-                            Expanded(
-                              child: Center(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text('88   92   96  100  104  108',
-                                      style: TextStyle(
-                                          color: const Color(0xFF28D8A3),
-                                          fontSize: compact ? 9 : 11,
-                                          letterSpacing: 1.0,
-                                          fontFamily: 'monospace')),
-                                ),
-                              ),
-                            ),
-                            Text('MHz',
-                                style: TextStyle(
-                                    color: const Color(0xFF28D8A3),
-                                    fontSize: compact ? 9 : 10)),
-                          ],
-                        ),
-                        if (!compact)
-                          Row(
-                            children: List.generate(40, (i) {
-                              final isMajor = i % 5 == 0;
-                              return Expanded(
-                                child: Container(
-                                  height: isMajor ? 12 : 6,
-                                  color: isMajor
-                                      ? const Color(0xFF8B9BB2)
-                                      : const Color(0xFF3E4756),
-                                ),
-                              );
-                            }),
-                          ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('AM',
-                                style: TextStyle(
-                                    color: _isAmMode
-                                        ? const Color(0xFFFF5A43)
-                                        : const Color(0xFF555F70),
-                                    fontSize: compact ? 9 : 10,
-                                    fontWeight: FontWeight.bold)),
-                            Expanded(
-                              child: Center(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text('550  700  900 1200 1400 1600',
-                                      style: TextStyle(
-                                          color: const Color(0xFFFFC043),
-                                          fontSize: compact ? 9 : 11,
-                                          letterSpacing: 1.0,
-                                          fontFamily: 'monospace')),
-                                ),
-                              ),
-                            ),
-                            Text('kHz',
-                                style: TextStyle(
-                                    color: const Color(0xFFFFC043),
-                                    fontSize: compact ? 9 : 10)),
-                          ],
-                        ),
-                      ],
-                    ),
+                  ),
+                ),
+
+                // Layer 2: Left & Right Bass-Pulsing Real Woofer Cones (scoped meter listener)
+                Positioned(
+                  left: w * 0.024,
+                  top: h * 0.492,
+                  width: wooferDia,
+                  height: wooferDia,
+                  child: _PulsingWooferLayer(
+                    meterListenable: widget.stage.meterListenable,
+                    isPlaying: isPlaying,
+                    isRight: false,
                   ),
                 ),
                 Positioned(
-                  left: needleX,
-                  top: 0,
-                  bottom: 0,
-                  width: 30,
-                  child: Center(
-                    child: Container(
-                      width: 4,
-                      height: compact ? 42 : 56,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFF4830),
-                        borderRadius: BorderRadius.circular(2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFFF4830).withValues(alpha: 0.8),
-                            blurRadius: 8,
-                            spreadRadius: 1,
-                          ),
-                        ],
+                  left: w * 0.631,
+                  top: h * 0.492,
+                  width: wooferDia,
+                  height: wooferDia,
+                  child: _PulsingWooferLayer(
+                    meterListenable: widget.stage.meterListenable,
+                    isPlaying: isPlaying,
+                    isRight: true,
+                  ),
+                ),
+
+                // Layer 3: Draggable Analog Red/Amber Needle right over real tuner glass
+                Positioned(
+                  left: w * 0.080,
+                  top: h * 0.190,
+                  width: w * 0.785,
+                  height: h * 0.115,
+                  child: LayoutBuilder(
+                    builder: (context, rail) {
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onHorizontalDragUpdate: (d) {
+                          _onTuningDrag(d.localPosition.dx / rail.maxWidth);
+                        },
+                        onTapDown: (d) {
+                          _onTuningDrag(d.localPosition.dx / rail.maxWidth);
+                        },
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              left: (_tuningPosition * (rail.maxWidth - 4))
+                                  .clamp(0.0, rail.maxWidth - 4),
+                              top: 0,
+                              bottom: 0,
+                              width: 3.5,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFF3B2F),
+                                  borderRadius: BorderRadius.circular(2),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0xFFFF6D3A),
+                                      blurRadius: 6,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+
+                // Layer 4: Hardware Touch Hitboxes on Real FM/AM Switches & Chrome Piano Keys
+                // FM / AM Mode switch hitbox
+                Positioned(
+                  left: w * 0.585,
+                  top: h * 0.34,
+                  width: w * 0.09,
+                  height: h * 0.09,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _toggleBand(!_isAmMode),
+                  ),
+                ),
+                // Center cassette bay tap -> open library
+                Positioned(
+                  left: w * 0.34,
+                  top: h * 0.55,
+                  width: w * 0.26,
+                  height: h * 0.24,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      widget.stage.tactile.trigger(TactileEvent.cassetteClunk);
+                      widget.stage.openLibrary();
+                    },
+                  ),
+                ),
+                // Mechanical Chrome Piano Keys row (PLAY, REW, FFWD, STOP/EJECT, PAUSE)
+                Positioned(
+                  left: w * 0.335,
+                  top: h * 0.855,
+                  width: w * 0.265,
+                  height: h * 0.125,
+                  child: Row(
+                    children: [
+                      // REC/PLAY
+                      Expanded(
+                        flex: 2,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            widget.stage.tactile.trigger(
+                              TactileEvent.cassetteClunk,
+                            );
+                            unawaited(widget.stage.audioHandler.play());
+                          },
+                        ),
                       ),
-                    ),
+                      // REW -> Prev
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            widget.stage.tactile.trigger(TactileEvent.click);
+                            unawaited(
+                              widget.stage.audioHandler.skipToPrevious(),
+                            );
+                          },
+                        ),
+                      ),
+                      // FFWD -> Next
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            widget.stage.tactile.trigger(TactileEvent.click);
+                            unawaited(widget.stage.audioHandler.skipToNext());
+                          },
+                        ),
+                      ),
+                      // STOP/EJECT -> Library
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            widget.stage.tactile.trigger(
+                              TactileEvent.cassetteClunk,
+                            );
+                            widget.stage.openLibrary();
+                          },
+                        ),
+                      ),
+                      // PAUSE
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            widget.stage.tactile.trigger(
+                              TactileEvent.heavySwitch,
+                            );
+                            unawaited(widget.stage.audioHandler.pause());
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _PulsingWooferLayer extends StatelessWidget {
+  const _PulsingWooferLayer({
+    required this.meterListenable,
+    required this.isPlaying,
+    required this.isRight,
+  });
+
+  final ValueListenable<AudioMeterSnapshot> meterListenable;
+  final bool isPlaying;
+  final bool isRight;
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: ValueListenableBuilder<AudioMeterSnapshot>(
+        valueListenable: meterListenable,
+        builder: (context, meter, coneChild) {
+          final raw = isPlaying
+              ? (isRight ? meter.rightLevel : meter.leftLevel)
+              : 0.0;
+          final scale = 1.0 + (raw.clamp(0.0, 1.0) * 0.065);
+          return Transform.scale(scale: scale, child: coneChild);
+        },
+        child: Opacity(
+          opacity: 0.72,
+          child: ClipOval(
+            child: Image.asset(
+              RadioBoomboxMedium._wooferAsset,
+              fit: BoxFit.cover,
+              cacheWidth: 256,
             ),
           ),
-        );
-      },
-    );
-  }
-
-  Widget _buildWooferSpeaker({
-    required double size,
-    required double bassLevel,
-    required String label,
-  }) {
-    final pulseScale = 1.0 + (bassLevel * 0.12).clamp(0.0, 0.15);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xFF16191E),
-            border: Border.all(color: const Color(0xFF4A5260), width: 3),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.5),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Transform.scale(
-                scale: pulseScale,
-                child: Image.asset(
-                  RadioBoomboxMedium._wooferAsset,
-                  width: size * 0.9,
-                  height: size * 0.9,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => Container(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0xFF20252F),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFF6B7588).withValues(alpha: 0.35),
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: const TextStyle(
-            color: Color(0xFF4C5565),
-            fontSize: 9,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 1.0,
-            fontFamily: 'monospace',
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCenterMediaBay({bool compact = false}) {
-    final track = widget.stage.playback.currentTrack;
-    final title = track?.title ?? 'TUNING FREQUENCY...';
-    final artist = track?.artist ?? 'STATION SEARCH';
-
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 10 : 12,
-        vertical: compact ? 6 : 12,
-      ),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E232C),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF414B5C), width: 1.5),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: SizedBox(
-                  width: compact ? 34 : 44,
-                  height: compact ? 34 : 44,
-                  child: TrackArtworkImage(
-                    track: track,
-                    fallbackIcon: Icons.radio,
-                    fallbackAccent: const Color(0xFFE86452),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: const Color(0xFFE2E7F2),
-                        fontSize: compact ? 11 : 13,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      artist.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: const Color(0xFF8B96AB),
-                        fontSize: compact ? 9 : 10,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: compact ? 4 : 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _buildBandPill('FM STEREO', !_isAmMode, () => _toggleBand(false)),
-              const SizedBox(width: 12),
-              _buildBandPill('AM MONO', _isAmMode, () => _toggleBand(true)),
-            ],
-          ),
-        ],
       ),
     );
   }
+}
 
-  Widget _buildStationReadout() {
-    final track = widget.stage.playback.currentTrack;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF181C24),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.graphic_eq,
-              color: widget.stage.playback.isPlaying
-                  ? const Color(0xFFE86452)
-                  : const Color(0xFF6B7588),
-              size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              track?.title ?? 'SEARCHING RADIO STATIONS...',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFFDEE3EE),
-                fontSize: 12,
-                fontFamily: 'monospace',
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          _buildBandPill('FM', !_isAmMode, () => _toggleBand(false)),
-          const SizedBox(width: 6),
-          _buildBandPill('AM', _isAmMode, () => _toggleBand(true)),
-        ],
-      ),
-    );
-  }
+class _BandChip extends StatelessWidget {
+  const _BandChip({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
 
-  Widget _buildBandPill(String label, bool isActive, VoidCallback onTap) {
-    return InkWell(
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(4),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: isActive ? const Color(0xFFE86452) : const Color(0xFF282F3B),
-          borderRadius: BorderRadius.circular(4),
+          color: active ? const Color(0xFFE86452) : const Color(0xFF262B36),
+          borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: isActive ? Colors.white : const Color(0xFF8B97AA),
-            fontSize: 9,
-            fontWeight: FontWeight.bold,
+            color: active ? Colors.white : const Color(0xFF9EA6B5),
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
             fontFamily: 'monospace',
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildPianoButtonsRow({bool compact = false}) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: compact ? 4 : 8,
-      ),
-      decoration: BoxDecoration(
-        color: const Color(0xFF282E3A),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF454E60), width: 1.5),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _buildPianoKey(
-            icon: Icons.fast_rewind,
-            label: 'REW',
-            compact: compact,
-            onTap: () {
-              widget.stage.tactile.trigger(TactileEvent.click);
-              widget.stage.audioHandler.skipToPrevious();
-            },
-          ),
-          _buildPianoKey(
-            icon: widget.stage.playback.isPlaying
-                ? Icons.pause
-                : Icons.play_arrow,
-            label: widget.stage.playback.isPlaying ? 'PAUSE' : 'PLAY',
-            isHighlighted: widget.stage.playback.isPlaying,
-            compact: compact,
-            onTap: () {
-              widget.stage.tactile.trigger(TactileEvent.cassetteClunk);
-              if (widget.stage.playback.isPlaying) {
-                widget.stage.audioHandler.pause();
-              } else {
-                widget.stage.audioHandler.play();
-              }
-            },
-          ),
-          _buildPianoKey(
-            icon: Icons.stop,
-            label: 'STOP',
-            compact: compact,
-            onTap: () {
-              widget.stage.tactile.trigger(TactileEvent.cassetteClunk);
-              widget.stage.audioHandler.pause();
-            },
-          ),
-          _buildPianoKey(
-            icon: Icons.fast_forward,
-            label: 'FF',
-            compact: compact,
-            onTap: () {
-              widget.stage.tactile.trigger(TactileEvent.click);
-              widget.stage.audioHandler.skipToNext();
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPianoKey({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    bool isHighlighted = false,
-    bool compact = false,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        width: compact ? 56 : 68,
-        height: compact ? 34 : 48,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: isHighlighted
-                ? [const Color(0xFFFF6D58), const Color(0xFFC73D2C)]
-                : [const Color(0xFFE5EBF5), const Color(0xFFA7B2C4)],
-          ),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: const Color(0xFF5E687A), width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.4),
-              blurRadius: 4,
-              offset: const Offset(0, 3),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: compact ? 16 : 20,
-              color: isHighlighted ? Colors.white : const Color(0xFF2C3240),
-            ),
-            if (!compact) ...[
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: TextStyle(
-                  color: isHighlighted ? Colors.white : const Color(0xFF384050),
-                  fontSize: 8,
-                  fontWeight: FontWeight.w900,
-                  fontFamily: 'monospace',
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRadioKnobControls() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E232B),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF3B4454), width: 1.5),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              children: [
-                const Text('VOLUME',
-                    style: TextStyle(
-                        color: Color(0xFF8B97AA),
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: 'monospace')),
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 3,
-                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                  ),
-                  child: Slider(
-                    value: widget.stage.playback.volume,
-                    min: 0.0,
-                    max: 1.0,
-                    activeColor: const Color(0xFFE86452),
-                    inactiveColor: const Color(0xFF3A4252),
-                    onChanged: (v) {
-                      widget.stage.audioEngine.setVolume(v);
-                      widget.stage.tactile.trigger(TactileEvent.wheelTick);
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              children: [
-                const Text('TUNING SWEEP',
-                    style: TextStyle(
-                        color: Color(0xFF8B97AA),
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: 'monospace')),
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 3,
-                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                  ),
-                  child: Slider(
-                    value: _tuningPosition,
-                    min: 0.0,
-                    max: 1.0,
-                    activeColor: const Color(0xFFFFB834),
-                    inactiveColor: const Color(0xFF3A4252),
-                    onChanged: _onTuningDrag,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

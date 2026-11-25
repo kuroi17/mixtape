@@ -195,29 +195,38 @@ class _BlueprintStageBody extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: isLandscape ? 58 : 74,
-            child: CustomPaint(
-              painter: _StageFftPainter(
-                stage.meter.fftBins,
-                accent: medium.accentColor,
-              ),
-              size: Size.infinite,
-            ),
-          ),
-          const SizedBox(height: 8),
-          _LcdVuStrip(
-            left: stage.meter.leftLevel,
-            right: stage.meter.rightLevel,
+          ValueListenableBuilder(
+            valueListenable: stage.meterListenable,
+            builder: (context, meter, _) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: isLandscape ? 58 : 74,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _StageFftPainter(
+                          meter.fftBins,
+                          accent: medium.accentColor,
+                        ),
+                        size: Size.infinite,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _LcdVuStrip(
+                    left: meter.leftLevel,
+                    right: meter.rightLevel,
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
     );
 
     final durationMs = stage.playback.duration.inMilliseconds.toDouble();
-    final posMs = stage.playback.position.inMilliseconds
-        .toDouble()
-        .clamp(0.0, durationMs > 0 ? durationMs : 1.0);
 
     final transportDeck = AeroSurface(
       borderRadius: 18,
@@ -228,36 +237,45 @@ class _BlueprintStageBody extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Text(
-                _fmt(stage.playback.position),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-              Expanded(
-                child: Slider(
-                  value: posMs,
-                  max: durationMs > 0 ? durationMs : 1.0,
-                  onChanged: durationMs > 0
-                      ? (v) => stage.audioHandler.seek(
-                          Duration(milliseconds: v.round()),
-                        )
-                      : null,
-                ),
-              ),
-              Text(
-                _fmt(stage.playback.duration),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
+          ValueListenableBuilder<Duration>(
+            valueListenable: stage.positionListenable,
+            builder: (context, pos, _) {
+              final posMs = pos.inMilliseconds.toDouble().clamp(
+                0.0,
+                durationMs > 0 ? durationMs : 1.0,
+              );
+              return Row(
+                children: [
+                  Text(
+                    _fmt(pos),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  Expanded(
+                    child: Slider(
+                      value: posMs,
+                      max: durationMs > 0 ? durationMs : 1.0,
+                      onChanged: durationMs > 0
+                          ? (v) => stage.audioHandler.seek(
+                              Duration(milliseconds: v.round()),
+                            )
+                          : null,
+                    ),
+                  ),
+                  Text(
+                    _fmt(stage.playback.duration),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 6),
           Row(

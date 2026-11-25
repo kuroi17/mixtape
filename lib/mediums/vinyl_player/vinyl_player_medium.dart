@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
@@ -88,7 +89,7 @@ class _VinylTurntableStageState extends State<_VinylTurntableStage>
   late final AnimationController _armEngageController;
 
   Duration _lastTick = Duration.zero;
-  double _platterAngle = 0.0;
+  final ValueNotifier<double> _platterAngle = ValueNotifier<double>(0.0);
   double _angularVelocity = 0.0; // rad/s
 
   _TurntableFinish _finish = _TurntableFinish.walnut;
@@ -126,6 +127,7 @@ class _VinylTurntableStageState extends State<_VinylTurntableStage>
       widget.stage.audioEngine.setPlaybackSpeed(1.0);
     }
     _platterTicker.dispose();
+    _platterAngle.dispose();
     _armEngageController.dispose();
     super.dispose();
   }
@@ -150,16 +152,13 @@ class _VinylTurntableStageState extends State<_VinylTurntableStage>
         _angularVelocity + (targetVel - _angularVelocity) * math.min(1.0, dt * responseRate);
 
     if (nextVel.abs() < 0.004 && targetVel == 0.0) {
-      if (_angularVelocity != 0.0) {
-        setState(() => _angularVelocity = 0.0);
-      }
+      _angularVelocity = 0.0;
       return;
     }
 
-    setState(() {
-      _angularVelocity = nextVel;
-      _platterAngle = (_platterAngle + _angularVelocity * dt) % (math.pi * 2);
-    });
+    _angularVelocity = nextVel;
+    _platterAngle.value =
+        (_platterAngle.value + _angularVelocity * dt) % (math.pi * 2);
   }
 
   void _applyPlaybackSpeed() {
@@ -365,7 +364,7 @@ class _TurntablePlinthDeck extends StatelessWidget {
   final double width;
   final double height;
   final _TurntableFinish finish;
-  final double platterAngle;
+  final ValueListenable<double> platterAngle;
   final Animation<double> armAnimation;
   final double trackProgress;
   final dynamic track;
@@ -475,26 +474,34 @@ class _TurntablePlinthDeck extends StatelessWidget {
                       ),
                     ),
                     // Rotating strobe rim dots + real vinyl disc + album art label
-                    Transform.rotate(
-                      angle: platterAngle,
-                      child: SizedBox(
-                        width: platterSize * 0.96,
-                        height: platterSize * 0.96,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            if (!isWalnut)
-                              CustomPaint(
-                                size: Size.square(platterSize * 0.96),
-                                painter: const _StrobeDotsPainter(),
+                    RepaintBoundary(
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: platterAngle,
+                        builder: (context, angle, discChild) {
+                          return Transform.rotate(
+                            angle: angle,
+                            child: discChild,
+                          );
+                        },
+                        child: SizedBox(
+                          width: platterSize * 0.96,
+                          height: platterSize * 0.96,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              if (!isWalnut)
+                                CustomPaint(
+                                  size: Size.square(platterSize * 0.96),
+                                  painter: const _StrobeDotsPainter(),
+                                ),
+                              Padding(
+                                padding: EdgeInsets.all(isWalnut ? 2 : 5),
+                                child: Image.asset(
+                                  VinylPlayerMedium._vinylDisc,
+                                  fit: BoxFit.contain,
+                                  cacheWidth: 512,
+                                ),
                               ),
-                            Padding(
-                              padding: EdgeInsets.all(isWalnut ? 2 : 5),
-                              child: Image.asset(
-                                VinylPlayerMedium._vinylDisc,
-                                fit: BoxFit.contain,
-                              ),
-                            ),
                             // Center record label mapped cleanly to 34.6% of disc diameter
                             SizedBox(
                               width: platterSize * 0.325,
@@ -523,8 +530,9 @@ class _TurntablePlinthDeck extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                            ),
-                          ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -850,7 +858,6 @@ class _VinylSleeveStrip extends StatelessWidget {
     final playback = stage.playback;
     final track = playback.currentTrack;
     final totalMs = math.max(1, playback.duration.inMilliseconds);
-    final posMs = playback.position.inMilliseconds.clamp(0, totalMs);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -911,16 +918,19 @@ class _VinylSleeveStrip extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      '${track?.artist ?? 'Mixtape'} · '
-                      '${formatHardwareTime(playback.position)} / '
-                      '${formatHardwareTime(playback.duration)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFBBA998),
-                        fontSize: 11,
-                        fontFamily: 'monospace',
+                    ValueListenableBuilder<Duration>(
+                      valueListenable: stage.positionListenable,
+                      builder: (context, pos, _) => Text(
+                        '${track?.artist ?? 'Mixtape'} · '
+                        '${formatHardwareTime(pos)} / '
+                        '${formatHardwareTime(playback.duration)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFBBA998),
+                          fontSize: 11,
+                          fontFamily: 'monospace',
+                        ),
                       ),
                     ),
                   ],
@@ -948,25 +958,35 @@ class _VinylSleeveStrip extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          // Groove progress scrub slider
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 3,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-              overlayShape: SliderComponentShape.noOverlay,
-            ),
-            child: Slider(
-              value: posMs.toDouble(),
-              min: 0,
-              max: totalMs.toDouble(),
-              activeColor: const Color(0xFFE08A3C),
-              inactiveColor: Colors.white12,
-              onChanged: (v) {
-                unawaited(
-                  stage.audioHandler.seek(Duration(milliseconds: v.round())),
-                );
-              },
-            ),
+          // Groove progress scrub slider (scoped to positionListenable)
+          ValueListenableBuilder<Duration>(
+            valueListenable: stage.positionListenable,
+            builder: (context, pos, _) {
+              final livePosMs = pos.inMilliseconds.clamp(0, totalMs);
+              return SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 6,
+                  ),
+                  overlayShape: SliderComponentShape.noOverlay,
+                ),
+                child: Slider(
+                  value: livePosMs.toDouble(),
+                  min: 0,
+                  max: totalMs.toDouble(),
+                  activeColor: const Color(0xFFE08A3C),
+                  inactiveColor: Colors.white12,
+                  onChanged: (v) {
+                    unawaited(
+                      stage.audioHandler.seek(
+                        Duration(milliseconds: v.round()),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
           ),
           const SizedBox(height: 6),
           // Crackle + Pitch + Plinth Finish row
@@ -1176,13 +1196,16 @@ class _VinylLandscapeSidePanel extends StatelessWidget {
                   unawaited(stage.audioHandler.skipToPrevious());
                 },
               ),
-              Text(
-                formatHardwareTime(playback.position),
-                style: const TextStyle(
-                  color: Color(0xFFE08A3C),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  fontFamily: 'monospace',
+              ValueListenableBuilder<Duration>(
+                valueListenable: stage.positionListenable,
+                builder: (context, pos, _) => Text(
+                  formatHardwareTime(pos),
+                  style: const TextStyle(
+                    color: Color(0xFFE08A3C),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    fontFamily: 'monospace',
+                  ),
                 ),
               ),
               IconButton(

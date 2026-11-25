@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mixtape/core/audio/audio_engine.dart';
 import 'package:mixtape/core/audio/background_handler.dart';
@@ -18,7 +19,8 @@ class MediumStageContext {
   const MediumStageContext({
     required this.playback,
     required this.dsp,
-    required this.meter,
+    required this.meterListenable,
+    required this.positionListenable,
     required this.audioEngine,
     required this.audioHandler,
     required this.tactile,
@@ -29,7 +31,8 @@ class MediumStageContext {
 
   final PlaybackSnapshot playback;
   final DspState dsp;
-  final AudioMeterSnapshot meter;
+  final ValueListenable<AudioMeterSnapshot> meterListenable;
+  final ValueListenable<Duration> positionListenable;
   final AudioEngine audioEngine;
   final MixtapeAudioHandler audioHandler;
   final SfxHapticsService tactile;

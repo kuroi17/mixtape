@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
@@ -104,8 +105,8 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
     with SingleTickerProviderStateMixin {
   late final Ticker _reelTicker;
   Duration _lastTick = Duration.zero;
-  double _leftReelAngle = 0.0;
-  double _rightReelAngle = 0.0;
+  final ValueNotifier<({double left, double right})> _reelAngles =
+      ValueNotifier<({double left, double right})>((left: 0.0, right: 0.0));
 
   bool _silverDeck = false;
   bool _chromeType2 = false;
@@ -125,6 +126,7 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
   void dispose() {
     _scrubTimer?.cancel();
     _reelTicker.dispose();
+    _reelAngles.dispose();
     super.dispose();
   }
 
@@ -140,19 +142,22 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
     if (!playback.isPlaying && _scrubDirection == 0) return;
 
     final totalMs = math.max(1, playback.duration.inMilliseconds);
-    final progress = (playback.position.inMilliseconds / totalMs).clamp(0.0, 1.0);
+    final progress =
+        (widget.stage.positionListenable.value.inMilliseconds / totalMs).clamp(
+          0.0,
+          1.0,
+        );
 
     // Authentic cassette physics: smaller tape pack spins faster for constant linear tape speed
     final baseSpeed = _scrubDirection != 0 ? 14.5 * _scrubDirection : 2.6;
     final leftFactor = 0.72 + progress * 0.55;
     final rightFactor = 1.27 - progress * 0.55;
 
-    setState(() {
-      _leftReelAngle =
-          (_leftReelAngle - baseSpeed * leftFactor * dt) % (math.pi * 2);
-      _rightReelAngle =
-          (_rightReelAngle - baseSpeed * rightFactor * dt) % (math.pi * 2);
-    });
+    final cur = _reelAngles.value;
+    _reelAngles.value = (
+      left: (cur.left - baseSpeed * leftFactor * dt) % (math.pi * 2),
+      right: (cur.right - baseSpeed * rightFactor * dt) % (math.pi * 2),
+    );
   }
 
   void _startScrub(int direction) {
@@ -164,8 +169,10 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
       final playback = widget.stage.playback;
       final totalMs = playback.duration.inMilliseconds;
       if (totalMs <= 0) return;
-      final nextMs = (playback.position.inMilliseconds + direction * 1500)
-          .clamp(0, totalMs);
+      final nextMs =
+          (widget.stage.positionListenable.value.inMilliseconds +
+                  direction * 1500)
+              .clamp(0, totalMs);
       widget.stage.tactile.trigger(TactileEvent.wheelTick, volumeOverride: 0.35);
       unawaited(widget.stage.audioHandler.seek(Duration(milliseconds: nextMs)));
     }
@@ -233,7 +240,11 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
   Widget _buildPortrait(BuildContext context) {
     final playback = widget.stage.playback;
     final totalMs = math.max(1, playback.duration.inMilliseconds);
-    final progress = (playback.position.inMilliseconds / totalMs).clamp(0.0, 1.0);
+    final progress =
+        (widget.stage.positionListenable.value.inMilliseconds / totalMs).clamp(
+          0.0,
+          1.0,
+        );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
@@ -247,7 +258,7 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
               Row(
                 children: [
                   _TapeCounterReadout(
-                    position: playback.position,
+                    positionListenable: widget.stage.positionListenable,
                     isPlaying: playback.isPlaying,
                     scrubDirection: _scrubDirection,
                   ),
@@ -289,8 +300,7 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
                   child: Center(
                     child: _AnimatedCassetteUnit(
                       stage: widget.stage,
-                      leftAngle: _leftReelAngle,
-                      rightAngle: _rightReelAngle,
+                      reelAngles: _reelAngles,
                       progress: progress,
                       chromeType2: _chromeType2,
                     ),
@@ -327,7 +337,11 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
   Widget _buildLandscape(BuildContext context) {
     final playback = widget.stage.playback;
     final totalMs = math.max(1, playback.duration.inMilliseconds);
-    final progress = (playback.position.inMilliseconds / totalMs).clamp(0.0, 1.0);
+    final progress =
+        (widget.stage.positionListenable.value.inMilliseconds / totalMs).clamp(
+          0.0,
+          1.0,
+        );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
@@ -358,8 +372,7 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
                         child: Center(
                           child: _AnimatedCassetteUnit(
                             stage: widget.stage,
-                            leftAngle: _leftReelAngle,
-                            rightAngle: _rightReelAngle,
+                            reelAngles: _reelAngles,
                             progress: progress,
                             chromeType2: _chromeType2,
                           ),
@@ -378,7 +391,8 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
                             children: [
                               Expanded(
                                 child: _TapeCounterReadout(
-                                  position: playback.position,
+                                  positionListenable:
+                                      widget.stage.positionListenable,
                                   isPlaying: playback.isPlaying,
                                   scrubDirection: _scrubDirection,
                                 ),
@@ -496,15 +510,13 @@ class _CassetteMetalHousing extends StatelessWidget {
 class _AnimatedCassetteUnit extends StatelessWidget {
   const _AnimatedCassetteUnit({
     required this.stage,
-    required this.leftAngle,
-    required this.rightAngle,
+    required this.reelAngles,
     required this.progress,
     required this.chromeType2,
   });
 
   final MediumStageContext stage;
-  final double leftAngle;
-  final double rightAngle;
+  final ValueListenable<({double left, double right})> reelAngles;
   final double progress;
   final bool chromeType2;
 
@@ -545,11 +557,16 @@ class _AnimatedCassetteUnit extends StatelessWidget {
                 top: leftCenter.dy - cogDiameter / 2,
                 width: cogDiameter,
                 height: cogDiameter,
-                child: Transform.rotate(
-                  angle: leftAngle,
-                  child: Image.asset(
-                    CassettePlayerMedium._spoolAsset,
-                    fit: BoxFit.contain,
+                child: RepaintBoundary(
+                  child: ValueListenableBuilder<({double left, double right})>(
+                    valueListenable: reelAngles,
+                    builder: (context, angles, spoolChild) =>
+                        Transform.rotate(angle: angles.left, child: spoolChild),
+                    child: Image.asset(
+                      CassettePlayerMedium._spoolAsset,
+                      fit: BoxFit.contain,
+                      cacheWidth: 256,
+                    ),
                   ),
                 ),
               ),
@@ -560,11 +577,18 @@ class _AnimatedCassetteUnit extends StatelessWidget {
                 top: rightCenter.dy - cogDiameter / 2,
                 width: cogDiameter,
                 height: cogDiameter,
-                child: Transform.rotate(
-                  angle: rightAngle,
-                  child: Image.asset(
-                    CassettePlayerMedium._spoolAsset,
-                    fit: BoxFit.contain,
+                child: RepaintBoundary(
+                  child: ValueListenableBuilder<({double left, double right})>(
+                    valueListenable: reelAngles,
+                    builder: (context, angles, spoolChild) => Transform.rotate(
+                      angle: angles.right,
+                      child: spoolChild,
+                    ),
+                    child: Image.asset(
+                      CassettePlayerMedium._spoolAsset,
+                      fit: BoxFit.contain,
+                      cacheWidth: 256,
+                    ),
                   ),
                 ),
               ),
@@ -575,6 +599,7 @@ class _AnimatedCassetteUnit extends StatelessWidget {
                   child: Image.asset(
                     CassettePlayerMedium._shellAsset,
                     fit: BoxFit.fill,
+                    cacheWidth: 800,
                   ),
                 ),
               ),
@@ -739,12 +764,12 @@ class _TapePackPainter extends CustomPainter {
 
 class _TapeCounterReadout extends StatelessWidget {
   const _TapeCounterReadout({
-    required this.position,
+    required this.positionListenable,
     required this.isPlaying,
     required this.scrubDirection,
   });
 
-  final Duration position;
+  final ValueListenable<Duration> positionListenable;
   final bool isPlaying;
   final int scrubDirection;
 
@@ -781,14 +806,17 @@ class _TapeCounterReadout extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 7),
-          Text(
-            formatHardwareTime(position),
-            style: const TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.4,
-              color: Color(0xFFFFC65C),
+          ValueListenableBuilder<Duration>(
+            valueListenable: positionListenable,
+            builder: (context, pos, _) => Text(
+              formatHardwareTime(pos),
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.4,
+                color: Color(0xFFFFC65C),
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -815,10 +843,7 @@ class _CassettePeakStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final meter = stage.meter;
     final playing = stage.playback.isPlaying;
-    final left = playing ? meter.leftLevel : 0.0;
-    final right = playing ? meter.rightLevel : 0.0;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -845,13 +870,22 @@ class _CassettePeakStrip extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _LedMeterRow(label: 'L', level: left),
-                const SizedBox(height: 4),
-                _LedMeterRow(label: 'R', level: right),
-              ],
+            child: RepaintBoundary(
+              child: ValueListenableBuilder(
+                valueListenable: stage.meterListenable,
+                builder: (context, meter, _) {
+                  final left = playing ? meter.leftLevel : 0.0;
+                  final right = playing ? meter.rightLevel : 0.0;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _LedMeterRow(label: 'L', level: left),
+                      const SizedBox(height: 4),
+                      _LedMeterRow(label: 'R', level: right),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
           const SizedBox(width: 6),

@@ -378,11 +378,13 @@ class MediumHubScreen extends ConsumerWidget {
                           (context, idx) {
                             final medium = MediumRegistry.byWave(wave)[idx];
                             final isSelected = medium.id == activeMedium.id;
-                            return _MediumDeviceCard(
-                              medium: medium,
-                              selected: isSelected,
-                              isPlayingOnThis: isSelected && playback.isPlaying,
-                              onTap: () => _openMedium(context, ref, medium),
+                            return RepaintBoundary(
+                              child: _MediumDeviceCard(
+                                medium: medium,
+                                selected: isSelected,
+                                isPlayingOnThis: isSelected && playback.isPlaying,
+                                onTap: () => _openMedium(context, ref, medium),
+                              ),
                             );
                           },
                           childCount: MediumRegistry.byWave(wave).length,

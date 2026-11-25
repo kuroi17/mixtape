@@ -27,42 +27,22 @@ class AeroMeshBackground extends StatelessWidget {
             ),
           ),
         ),
-        const IgnorePointer(
-          child: RepaintBoundary(
-            child: CustomPaint(painter: _MicroMeshPainter()),
+        const Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                image: DecorationImage(
+                  image: AssetImage('assets/textures/aero_mesh_tile.png'),
+                  repeat: ImageRepeat.repeat,
+                ),
+              ),
+            ),
           ),
         ),
         child,
       ],
     );
   }
-}
-
-class _MicroMeshPainter extends CustomPainter {
-  const _MicroMeshPainter();
-
-  static final Paint _lightDot = Paint()
-    ..color = Colors.white.withValues(alpha: 0.22)
-    ..strokeWidth = 1.0;
-
-  static final Paint _darkDot = Paint()
-    ..color = const Color(0xFF5A636E).withValues(alpha: 0.11)
-    ..strokeWidth = 1.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const step = 7.0;
-    for (double y = 0; y < size.height; y += step) {
-      final offset = ((y / step).floor().isEven) ? 0.0 : step * 0.5;
-      for (double x = offset; x < size.width; x += step) {
-        canvas.drawRect(Rect.fromLTWH(x, y, 1.2, 1.2), _darkDot);
-        canvas.drawRect(Rect.fromLTWH(x + 1.0, y + 1.0, 1.0, 1.0), _lightDot);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _MicroMeshPainter oldDelegate) => false;
 }
 
 /// Frosted brushed-silver metallic plate with crisp outer rim, top specular
@@ -107,35 +87,14 @@ class AeroSurface extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF1F2733).withValues(alpha: 0.14),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-          const BoxShadow(
-            color: Color(0x88FFFFFF),
-            blurRadius: 0,
-            offset: Offset(0, -1),
+            color: const Color(0xFF1F2733).withValues(alpha: 0.12),
+            blurRadius: 6,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius - 1),
-        child: Stack(
-          children: [
-            // Subtle upper bevel gloss edge
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: 1.5,
-              child: ColoredBox(
-                color: Colors.white.withValues(alpha: 0.78),
-              ),
-            ),
-            Padding(padding: padding, child: child),
-          ],
-        ),
-      ),
+      padding: padding,
+      child: child,
     );
   }
 }

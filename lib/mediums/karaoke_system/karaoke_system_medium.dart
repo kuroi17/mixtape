@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -5,23 +6,24 @@ import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/core/library/lrc_parser.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
-import 'package:mixtape/mediums/shared/track_artwork.dart';
 
-/// Wave 3 Medium 9: Karaoke System (Y2K Home Party Unit).
+/// Wave 3 Medium 10: Studio Karaoke System.
 ///
-/// Authentic tabletop karaoke machine featuring:
-/// - Lyrics display screen with synchronized highlighted lyrics
-/// - Interactive 360° rotary Echo knob & Mic Volume dial with gesture physics
-/// - Real-time Key Transpose / Pitch Shift controls (-3 .. +3 semitones)
-/// - Authentic Shure SM58 style dynamic vocal microphone cutout layer
-/// - Adjustable vocal echo reverb & key shift DSP
+/// Built via true paper layering on authentic Pinterest cutouts:
+/// - `karaoke_mixer_cutout.png` (authentic multi-channel silver/black karaoke mixer console)
+/// - `mic_cutout_clean.png` (cleaned transparent vintage chrome dynamic microphone cutout)
+/// - `amp_volume_knob.png` (authentic spun-aluminum rotary echo & mic gain dials)
+/// - Real-time synchronized `.lrc` lyrics teleprompter + live +/-3 semitone key shift
+/// - Scoped `ValueListenableBuilder` + `RepaintBoundary` for zero-lag vocal VU meter
 class KaraokeSystemMedium extends MediumDefinition {
   const KaraokeSystemMedium();
 
+  static const String _mixerAsset =
+      'assets/mediums/karaoke_system/karaoke_mixer_cutout.png';
   static const String _micAsset =
       'assets/mediums/karaoke_system/mic_cutout_clean.png';
   static const String _knobAsset =
-      'assets/mediums/karaoke_system/echo_rotary_knob.png';
+      'assets/mediums/audio_amplifier/amp_volume_knob.png';
 
   @override
   String get id => 'karaoke_system';
@@ -30,15 +32,14 @@ class KaraokeSystemMedium extends MediumDefinition {
   String get name => 'Karaoke System';
 
   @override
-  String get eraLabel => 'Y2K Home Unit';
+  String get eraLabel => 'Live Sing-Along';
 
   @override
   String get shortDescription =>
-      'Tabletop karaoke deck with synced .lrc lyrics, echo & live key shift.';
+      'Studio karaoke mixer deck with chrome mic, synced LRC lyrics, echo & key shift.';
 
   @override
-  String get audioCharacterLabel =>
-      'Adjustable echo reverb + real-time key shift';
+  String get audioCharacterLabel => 'Vocal echo & reverb · Live key shift';
 
   @override
   MediumWave get wave => MediumWave.wave3;
@@ -47,7 +48,7 @@ class KaraokeSystemMedium extends MediumDefinition {
   IconData get icon => Icons.mic;
 
   @override
-  Color get accentColor => const Color(0xFFA77BFF);
+  Color get accentColor => const Color(0xFFB36BFF);
 
   @override
   DspProfile get defaultDspProfile => DspPresets.karaoke;
@@ -57,736 +58,588 @@ class KaraokeSystemMedium extends MediumDefinition {
 
   @override
   Widget buildPortrait(BuildContext context, MediumStageContext stage) {
-    return _KaraokeSystemStage(stage: stage, isLandscape: false);
+    return _KaraokeStage(stage: stage, isLandscape: false);
   }
 
   @override
   Widget buildLandscape(BuildContext context, MediumStageContext stage) {
-    return _KaraokeSystemStage(stage: stage, isLandscape: true);
+    return _KaraokeStage(stage: stage, isLandscape: true);
   }
 }
 
-class _KaraokeSystemStage extends StatefulWidget {
-  const _KaraokeSystemStage({required this.stage, required this.isLandscape});
+class _KaraokeStage extends StatefulWidget {
+  const _KaraokeStage({required this.stage, required this.isLandscape});
 
   final MediumStageContext stage;
   final bool isLandscape;
 
   @override
-  State<_KaraokeSystemStage> createState() => _KaraokeSystemStageState();
+  State<_KaraokeStage> createState() => _KaraokeStageState();
 }
 
-class _KaraokeSystemStageState extends State<_KaraokeSystemStage> {
-  double _echoAmount = 0.5; // 0.0 to 1.0
-  double _micVolume = 0.8; // 0.0 to 1.0
-  int _keyShiftSemitones = 0; // -3 to +3 semitones
-  String? _loadedLrcTrackId;
-  List<LrcLine> _cachedLrcLines = const [];
+class _KaraokeStageState extends State<_KaraokeStage> {
+  double _echoLevel = 0.24;
+  double _micGain = 0.72;
+  int _keyShiftSemitones = 0;
 
-  List<LrcLine> _getLrcLinesForCurrentTrack() {
-    final track = widget.stage.playback.currentTrack;
-    final trackId = track?.id;
-    if (trackId != _loadedLrcTrackId) {
-      _loadedLrcTrackId = trackId;
-      _cachedLrcLines = LrcParser.loadForTrack(track);
-    }
-    return _cachedLrcLines;
+  String? _loadedTrackId;
+  List<LrcLine> _lrcLines = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _syncLyricsForCurrentTrack();
   }
 
-  void _onEchoKnobRotate(double delta) {
-    final next = (_echoAmount + delta).clamp(0.0, 1.0);
-    if ((next - _echoAmount).abs() > 0.01) {
-      setState(() {
-        _echoAmount = next;
-      });
-      widget.stage.tactile.trigger(TactileEvent.wheelTick);
-      final currentProfile = widget.stage.dsp.profile;
+  @override
+  void didUpdateWidget(covariant _KaraokeStage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncLyricsForCurrentTrack();
+  }
+
+  @override
+  void dispose() {
+    if (_keyShiftSemitones != 0) {
+      final profile = widget.stage.dsp.profile;
       widget.stage.audioEngine.applyDspProfile(
-        currentProfile.copyWith(
-          echoEnabled: _echoAmount > 0.05,
-          echoWet: _echoAmount * 0.45,
-          reverbWet: (_echoAmount * 0.35).clamp(0.0, 0.4),
-        ),
+        profile.copyWith(pitchShiftSemitones: 0.0),
       );
     }
+    super.dispose();
   }
 
-  void _onMicVolumeRotate(double delta) {
-    final next = (_micVolume + delta).clamp(0.0, 1.0);
-    if ((next - _micVolume).abs() > 0.01) {
-      setState(() {
-        _micVolume = next;
-      });
-      widget.stage.tactile.trigger(TactileEvent.wheelTick);
-    }
+  void _syncLyricsForCurrentTrack() {
+    final track = widget.stage.playback.currentTrack;
+    if (track?.id == _loadedTrackId) return;
+    _loadedTrackId = track?.id;
+    _lrcLines = LrcParser.loadForTrack(track);
+  }
+
+  void _setEcho(double value) {
+    final next = value.clamp(0.0, 0.75);
+    setState(() => _echoLevel = next);
+    widget.stage.tactile.trigger(TactileEvent.wheelTick);
+    final profile = widget.stage.dsp.profile;
+    widget.stage.audioEngine.applyDspProfile(
+      profile.copyWith(echoEnabled: next > 0.02, echoWet: next),
+    );
+  }
+
+  void _setMicGain(double value) {
+    final next = value.clamp(0.0, 1.0);
+    setState(() => _micGain = next);
+    widget.stage.tactile.trigger(TactileEvent.wheelTick);
   }
 
   void _setKeyShift(int delta) {
     final next = (_keyShiftSemitones + delta).clamp(-3, 3);
-    if (next != _keyShiftSemitones) {
-      widget.stage.tactile.trigger(TactileEvent.click);
-      setState(() {
-        _keyShiftSemitones = next;
-      });
-      final currentProfile = widget.stage.dsp.profile;
-      widget.stage.audioEngine.applyDspProfile(
-        currentProfile.copyWith(
-          pitchShiftSemitones: _keyShiftSemitones.toDouble(),
-        ),
-      );
-    }
+    if (next == _keyShiftSemitones) return;
+    widget.stage.tactile.trigger(TactileEvent.click);
+    setState(() => _keyShiftSemitones = next);
+    final profile = widget.stage.dsp.profile;
+    widget.stage.audioEngine.applyDspProfile(
+      profile.copyWith(pitchShiftSemitones: next.toDouble()),
+    );
   }
 
-  void _resetKeyShift() {
-    widget.stage.tactile.trigger(TactileEvent.click);
-    setState(() {
-      _keyShiftSemitones = 0;
-    });
-    final currentProfile = widget.stage.dsp.profile;
-    widget.stage.audioEngine.applyDspProfile(
-      currentProfile.copyWith(
-        pitchShiftSemitones: 0.0,
-      ),
-    );
+  void _togglePlayPause() {
+    widget.stage.tactile.trigger(TactileEvent.heavySwitch);
+    if (widget.stage.playback.isPlaying) {
+      unawaited(widget.stage.audioHandler.pause());
+    } else {
+      unawaited(widget.stage.audioHandler.play());
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xFF0F1117),
-      child: SafeArea(
-        child: Column(
-          children: [
-            _buildKaraokeHeader(),
-            Expanded(
-              child: widget.isLandscape
-                  ? _buildLandscapeKaraoke()
-                  : _buildPortraitKaraoke(),
-            ),
-          ],
-        ),
-      ),
-    );
+    return widget.isLandscape ? _buildLandscape() : _buildPortrait();
   }
 
-  Widget _buildKaraokeHeader() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFF222837), width: 1)),
-      ),
+  Widget _buildLandscape() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
       child: Row(
         children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back, color: Color(0xFF8E95A5)),
-            tooltip: 'Return to Hub',
-            onPressed: widget.stage.openMediumHub,
-          ),
-          const SizedBox(width: 8),
-          const Icon(Icons.mic, color: Color(0xFFA77BFF), size: 18),
-          const SizedBox(width: 8),
-          const Expanded(
-            child: Text(
-              'SINGING MACHINE · Y2K PARTY BOX',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Color(0xFFE1E5EE),
-                fontSize: 11,
-                letterSpacing: 1.5,
-                fontWeight: FontWeight.w700,
-                fontFamily: 'monospace',
-              ),
+          // Left: Synced Lyrics Teleprompter Screen
+          Expanded(flex: 5, child: _buildLyricsMonitor()),
+          const SizedBox(width: 12),
+          // Center: Authentic Studio Karaoke Mixer Console Cutout + Rotary Controls
+          Expanded(
+            flex: 5,
+            child: Column(
+              children: [
+                Expanded(child: Center(child: _buildAuthenticMixerPlate())),
+                const SizedBox(height: 8),
+                _buildHardwareControlBar(compact: true),
+              ],
             ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.queue_music, color: Color(0xFF8E95A5)),
-            tooltip: 'Audio Library',
-            onPressed: widget.stage.openLibrary,
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings, color: Color(0xFF8E95A5)),
-            tooltip: 'Settings',
-            onPressed: widget.stage.openSettings,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildLandscapeKaraoke() {
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        constraints: const BoxConstraints(maxWidth: 880, maxHeight: 290),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              flex: 5,
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.contain,
-                  child: SizedBox(
-                    width: 440,
-                    child: _buildLyricsMonitorScreen(),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 4,
-              child: _buildSideControlBay(compact: true),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPortraitKaraoke() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+  Widget _buildPortrait() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
       child: Column(
         children: [
-          _buildLyricsMonitorScreen(),
-          const SizedBox(height: 16),
-          _buildSideControlBay(compact: false),
-          const SizedBox(height: 14),
-          _buildMicrophoneDeckBanner(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLyricsMonitorScreen() {
-    final track = widget.stage.playback.currentTrack;
-    final isPlaying = widget.stage.playback.isPlaying;
-    final position = widget.stage.playback.position;
-    final meter = widget.stage.meter;
-    final lyricFrame = LrcParser.resolveFrame(
-      lines: _getLrcLinesForCurrentTrack(),
-      position: position,
-      isPlaying: isPlaying,
-      track: track,
-    );
-
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF181B26),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF384054), width: 4),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.8),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: AspectRatio(
-        aspectRatio: 16 / 10,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(11),
-          child: Stack(
-            children: [
-              // Screen background & artwork opacity
-              Positioned.fill(
-                child: Opacity(
-                  opacity: 0.28,
-                  child: TrackArtworkImage(
-                    track: track,
-                    fallbackIcon: Icons.mic,
-                    fallbackAccent: const Color(0xFFA77BFF),
-                  ),
-                ),
-              ),
-              // CRT Scanlines & glowing phosphor background
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        const Color(0xFF1A1230).withValues(alpha: 0.7),
-                        const Color(0xFF0E0C18).withValues(alpha: 0.9),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              // Top HUD (CD+G Karaoke Graphic)
-              Positioned(
-                top: 8,
-                left: 10,
-                right: 10,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFA77BFF).withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                            color: const Color(0xFFA77BFF), width: 1),
-                      ),
-                      child: const Text(
-                        'CD+G KARAOKE',
-                        style: TextStyle(
-                          color: Color(0xFFE4D5FF),
-                          fontSize: 8,
-                          fontWeight: FontWeight.w900,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                    ),
-                    Text(
-                      _keyShiftSemitones == 0
-                          ? 'KEY: NORMAL'
-                          : 'KEY: ${_keyShiftSemitones > 0 ? "+$_keyShiftSemitones" : "$_keyShiftSemitones"}b',
-                      style: const TextStyle(
-                        color: Color(0xFFFFD13B),
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              // Centered Synced Lyrics presentation
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
+          // Top: Live Synchronized Karaoke Teleprompter + Authentic Vintage Chrome Mic Cutout
+          Expanded(
+            flex: 5,
+            child: Row(
+              children: [
+                Expanded(flex: 7, child: _buildLyricsMonitor()),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 3,
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.music_note,
-                            color: const Color(0xFFFFD13B),
-                            size: 14 + (isPlaying ? meter.leftLevel * 8 : 0.0),
+                      Expanded(
+                        child: RepaintBoundary(
+                          child: Image.asset(
+                            KaraokeSystemMedium._micAsset,
+                            fit: BoxFit.contain,
+                            cacheWidth: 260,
                           ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              (track?.title ?? 'READY TO SING').toUpperCase(),
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFF4FFFB0),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.5,
-                                fontFamily: 'monospace',
-                                shadows: [
-                                  Shadow(
-                                      color: Color(0xFF4FFFB0), blurRadius: 10),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        (track?.artist ?? 'SELECT SONG IN LIBRARY').toUpperCase(),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFFFF8BE6),
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.2,
-                          fontFamily: 'monospace',
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      // Active synchronized .lrc lyric phrase + upcoming line
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.65),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              lyricFrame.currentLine,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: isPlaying
-                                    ? const Color(0xFFFFEE55)
-                                    : const Color(0xFF8E99AF),
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w900,
-                                fontFamily: 'monospace',
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              lyricFrame.nextLine,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Color(0xFF7B88A1),
-                                fontSize: 7.5,
-                                fontWeight: FontWeight.w600,
-                                fontFamily: 'monospace',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      const SizedBox(height: 4),
+                      _buildVocalVuBar(),
                     ],
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+          const SizedBox(height: 10),
+          // Middle: Authentic Pinterest Multi-Channel Karaoke Mixing Console Cutout
+          Expanded(
+            flex: 4,
+            child: Center(child: _buildAuthenticMixerPlate()),
+          ),
+          const SizedBox(height: 10),
+          // Bottom: Real Spun-Aluminum Echo & Mic Knobs + Key Shift + Transport
+          _buildHardwareControlBar(compact: false),
+        ],
       ),
     );
   }
 
-  Widget _buildSideControlBay({required bool compact}) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: compact ? 6 : 14,
-      ),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1B1E29),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF333B4E), width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.6),
-            blurRadius: 14,
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          // Rotary Dials: Echo Reverb & Mic Volume
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              _buildRotaryDial(
-                label: 'ECHO',
-                value: _echoAmount,
-                color: const Color(0xFFA77BFF),
-                onRotate: _onEchoKnobRotate,
-                compact: compact,
-              ),
-              _buildRotaryDial(
-                label: 'MIC VOL',
-                value: _micVolume,
-                color: const Color(0xFF4FFFB0),
-                onRotate: _onMicVolumeRotate,
-                compact: compact,
+  Widget _buildLyricsMonitor() {
+    final playback = widget.stage.playback;
+    final track = playback.currentTrack;
+
+    return ValueListenableBuilder<Duration>(
+      valueListenable: widget.stage.positionListenable,
+      builder: (context, pos, _) {
+        final frame = LrcParser.resolveFrame(
+          lines: _lrcLines,
+          position: pos,
+          isPlaying: playback.isPlaying,
+          track: track,
+        );
+
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0A0814),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: const Color(0xFFB36BFF).withValues(alpha: 0.55),
+              width: 1.8,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFFB36BFF).withValues(alpha: 0.16),
+                blurRadius: 12,
               ),
             ],
           ),
-          SizedBox(height: compact ? 6 : 12),
-          // Key Transpose Pitch Shift Buttons
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildKeyButton(
-                label: 'KEY -',
-                icon: Icons.exposure_minus_1,
-                onTap: () => _setKeyShift(-1),
-                compact: compact,
-              ),
-              _buildKeyButton(
-                label: 'RESET',
-                icon: Icons.refresh,
-                onTap: _resetKeyShift,
-                compact: compact,
-                isReset: true,
-              ),
-              _buildKeyButton(
-                label: 'KEY +',
-                icon: Icons.exposure_plus_1,
-                onTap: () => _setKeyShift(1),
-                compact: compact,
-              ),
-            ],
-          ),
-          SizedBox(height: compact ? 6 : 10),
-          // Play / Pause Transport Button
-          InkWell(
-            onTap: () {
-              widget.stage.tactile.trigger(TactileEvent.click);
-              if (widget.stage.playback.isPlaying) {
-                widget.stage.audioHandler.pause();
-              } else {
-                widget.stage.audioHandler.play();
-              }
-            },
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              height: compact ? 32 : 40,
-              decoration: BoxDecoration(
-                color: const Color(0xFFA77BFF),
-                borderRadius: BorderRadius.circular(8),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFFA77BFF).withValues(alpha: 0.4),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      widget.stage.playback.isPlaying
-                          ? Icons.pause
-                          : Icons.play_arrow,
-                      color: Colors.black,
-                      size: compact ? 18 : 22,
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      widget.stage.playback.isPlaying ? 'PAUSE' : 'PLAY KARAOKE',
+                    decoration: BoxDecoration(
+                      color: frame.hasRealLrc
+                          ? const Color(0xFF1E402D)
+                          : const Color(0xFF281F3D),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      frame.hasRealLrc ? 'LRC SYNC' : 'KARAOKE',
                       style: TextStyle(
-                        color: Colors.black,
-                        fontSize: compact ? 9 : 11,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.0,
+                        color: frame.hasRealLrc
+                            ? const Color(0xFF56FF9A)
+                            : const Color(0xFFD5A6FF),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
                         fontFamily: 'monospace',
                       ),
                     ),
-                  ],
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      track?.title ?? 'Select a Song',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFD0C5E8),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    'KEY ${_keyShiftSemitones >= 0 ? '+$_keyShiftSemitones' : '$_keyShiftSemitones'}',
+                    style: const TextStyle(
+                      color: Color(0xFFFFC14D),
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              Text(
+                frame.currentLine,
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFFFFE066),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  height: 1.25,
+                  shadows: [Shadow(color: Color(0xFFB36BFF), blurRadius: 8)],
                 ),
               ),
-            ),
+              const SizedBox(height: 8),
+              Text(
+                frame.nextLine,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF8F83AD),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+            ],
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRotaryDial({
-    required String label,
-    required double value,
-    required Color color,
-    required void Function(double) onRotate,
-    required bool compact,
-  }) {
-    final dialSize = compact ? 44.0 : 54.0;
-    final angle = (value * 270.0 - 135.0) * (math.pi / 180.0);
-
-    return GestureDetector(
-      onVerticalDragUpdate: (details) {
-        onRotate(-details.primaryDelta! * 0.012);
+        );
       },
-      child: Column(
-        children: [
-          Container(
-            width: dialSize,
-            height: dialSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xFF141720),
-              border: Border.all(color: const Color(0xFF3B445A), width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.5),
-                  blurRadius: 6,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // Rotary knob cutout texture
-                Transform.rotate(
-                  angle: angle,
+    );
+  }
+
+  /// Authentic Studio Multi-Channel Karaoke Mixer Console (`karaoke_mixer_cutout.png`)
+  /// with live paper-layered LED master meter overlaid on its real right-hand meter bay.
+  Widget _buildAuthenticMixerPlate() {
+    final isPlaying = widget.stage.playback.isPlaying;
+
+    return AspectRatio(
+      aspectRatio: 900.0 / 497.0,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final w = constraints.maxWidth;
+          final h = constraints.maxHeight;
+
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: RepaintBoundary(
                   child: Image.asset(
-                    KaraokeSystemMedium._knobAsset,
-                    width: dialSize * 0.85,
-                    height: dialSize * 0.85,
-                    errorBuilder: (_, _, _) => Container(
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Color(0xFF282F3E),
-                      ),
-                    ),
+                    KaraokeSystemMedium._mixerAsset,
+                    fit: BoxFit.fill,
+                    cacheWidth: 800,
                   ),
                 ),
-                // Indicator pointer notch
-                Transform.rotate(
-                  angle: angle,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 3),
-                      width: 3,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(1.5),
-                      ),
-                    ),
+              ),
+              // Live glowing LED master level bar over the real mixer right-side LED bay
+              Positioned(
+                left: w * 0.855,
+                top: h * 0.375,
+                width: w * 0.048,
+                height: h * 0.205,
+                child: RepaintBoundary(
+                  child: ValueListenableBuilder(
+                    valueListenable: widget.stage.meterListenable,
+                    builder: (context, meter, _) {
+                      final lvl = isPlaying
+                          ? ((meter.leftLevel + meter.rightLevel) * 0.5).clamp(
+                              0.0,
+                              1.0,
+                            )
+                          : 0.0;
+                      final activeDots = (lvl * 8).round().clamp(0, 8);
+                      return Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: List.generate(8, (i) {
+                          final idx = 7 - i;
+                          final lit = idx < activeDots;
+                          return Container(
+                            height: 2.5,
+                            color: lit
+                                ? (idx >= 6
+                                      ? const Color(0xFFFF3B5C)
+                                      : idx >= 4
+                                      ? const Color(0xFFFFC933)
+                                      : const Color(0xFF39FF88))
+                                : Colors.transparent,
+                          );
+                        }),
+                      );
+                    },
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '$label ${(value * 100).round()}%',
-            style: TextStyle(
-              color: const Color(0xFF8F9BB2),
-              fontSize: compact ? 7.5 : 8.5,
-              fontWeight: FontWeight.bold,
-              fontFamily: 'monospace',
-            ),
-          ),
-        ],
+              ),
+              // Interactive tap on FX fader / main master red faders -> Play/Pause
+              Positioned(
+                left: w * 0.72,
+                top: h * 0.62,
+                width: w * 0.20,
+                height: h * 0.30,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _togglePlayPause,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _buildKeyButton({
-    required String label,
-    required IconData icon,
-    required VoidCallback onTap,
-    required bool compact,
-    bool isReset = false,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 8 : 12,
-          vertical: compact ? 4 : 6,
-        ),
-        decoration: BoxDecoration(
-          color: isReset
-              ? const Color(0xFF242A38)
-              : const Color(0xFF202532),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: isReset
-                ? const Color(0xFFFFD13B).withValues(alpha: 0.5)
-                : const Color(0xFF3A4458),
-            width: 1,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: compact ? 12 : 14,
-              color: isReset ? const Color(0xFFFFD13B) : const Color(0xFFC3CEE0),
-            ),
-            const SizedBox(width: 3),
-            Text(
-              label,
-              style: TextStyle(
-                color: isReset ? const Color(0xFFFFD13B) : const Color(0xFFBAC5D6),
-                fontSize: compact ? 8 : 9,
-                fontWeight: FontWeight.bold,
-                fontFamily: 'monospace',
+  Widget _buildVocalVuBar() {
+    final isPlaying = widget.stage.playback.isPlaying;
+    return RepaintBoundary(
+      child: ValueListenableBuilder(
+        valueListenable: widget.stage.meterListenable,
+        builder: (context, meter, _) {
+          final lvl = isPlaying
+              ? (meter.leftLevel * _micGain).clamp(0.0, 1.0)
+              : 0.04;
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: lvl,
+              minHeight: 6,
+              backgroundColor: const Color(0xFF201A30),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                Color(0xFFB36BFF),
               ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildMicrophoneDeckBanner() {
+  Widget _buildHardwareControlBar({required bool compact}) {
+    final isPlaying = widget.stage.playback.isPlaying;
+    final knobSize = compact ? 38.0 : 44.0;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: compact ? 6 : 8,
+      ),
       decoration: BoxDecoration(
-        color: const Color(0xFF141720),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF282F3E), width: 1.5),
+        color: const Color(0xFF151221),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF33294D)),
       ),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          Image.asset(
-            KaraokeSystemMedium._micAsset,
-            width: 32,
-            height: 32,
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => const Icon(
-              Icons.mic,
-              color: Color(0xFFA77BFF),
-              size: 28,
-            ),
+          _KaraokeMetalKnob(
+            label: 'ECHO',
+            value: _echoLevel,
+            min: 0.0,
+            max: 0.75,
+            size: knobSize,
+            onChanged: _setEcho,
           ),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'DYNAMIC VOCAL MIC INPUT 1',
-                  style: TextStyle(
-                    color: Color(0xFFE2E7F5),
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  '6.35mm JACK ACTIVE · LOW NOISE VOCAL REVERB',
-                  style: TextStyle(
-                    color: Color(0xFF758198),
-                    fontSize: 7.5,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-              ],
-            ),
+          _KaraokeMetalKnob(
+            label: 'MIC',
+            value: _micGain,
+            min: 0.0,
+            max: 1.0,
+            size: knobSize,
+            onChanged: _setMicGain,
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            decoration: BoxDecoration(
-              color: const Color(0xFF4FFFB0).withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: const Color(0xFF4FFFB0), width: 1),
-            ),
-            child: const Text(
-              'READY',
-              style: TextStyle(
-                color: Color(0xFF4FFFB0),
-                fontSize: 8,
-                fontWeight: FontWeight.bold,
-                fontFamily: 'monospace',
+          // Key Shift - / +
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _MiniKeyButton(label: '♭', onTap: () => _setKeyShift(-1)),
+                  const SizedBox(width: 4),
+                  _MiniKeyButton(label: '♯', onTap: () => _setKeyShift(1)),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'KEY ${_keyShiftSemitones >= 0 ? '+$_keyShiftSemitones' : '$_keyShiftSemitones'}',
+                style: const TextStyle(
+                  color: Color(0xFFD5A6FF),
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ],
+          ),
+          // Play / Next
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  isPlaying ? Icons.pause_circle : Icons.play_circle,
+                  color: const Color(0xFFB36BFF),
+                  size: 32,
+                ),
+                onPressed: _togglePlayPause,
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.skip_next, color: Colors.white70),
+                onPressed: () {
+                  widget.stage.tactile.trigger(TactileEvent.click);
+                  unawaited(widget.stage.audioHandler.skipToNext());
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KaraokeMetalKnob extends StatelessWidget {
+  const _KaraokeMetalKnob({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.size,
+    required this.onChanged,
+  });
+
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final double size;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final norm = ((value - min) / math.max(0.001, max - min)).clamp(0.0, 1.0);
+    final angle = -2.2 + norm * 4.4;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          onVerticalDragUpdate: (d) {
+            final next = (value - d.delta.dy * 0.008 * (max - min)).clamp(
+              min,
+              max,
+            );
+            if ((next - value).abs() > 0.01) onChanged(next);
+          },
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Transform.rotate(
+              angle: angle,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  ClipOval(
+                    child: Image.asset(
+                      KaraokeSystemMedium._knobAsset,
+                      width: size,
+                      height: size,
+                      fit: BoxFit.cover,
+                      cacheWidth: 160,
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 4),
+                      width: 2.2,
+                      height: size * 0.24,
+                      color: const Color(0xFF1A1E24),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-        ],
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xFFD5A6FF),
+            fontSize: 9,
+            fontWeight: FontWeight.w800,
+            fontFamily: 'monospace',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MiniKeyButton extends StatelessWidget {
+  const _MiniKeyButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 28,
+        height: 28,
+        decoration: BoxDecoration(
+          color: const Color(0xFF261E3C),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: const Color(0xFFB36BFF)),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
       ),
     );
   }

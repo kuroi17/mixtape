@@ -129,9 +129,21 @@ class AudioEngine {
   SoundHandle? _activeTextureHandle;
 
   final Float32List _fftBinsBuffer = Float32List(32);
+  int _lastMeterEmitMs = 0;
+  bool _appForeground = true;
   StreamSubscription<AudioVisualizationData>? _vizSub;
   Timer? _positionTimer;
   int _loadGeneration = 0;
+
+  late final _MeterNotifier _meterNotifier = _MeterNotifier(
+    AudioMeterSnapshot.zero(),
+    onListenerChanged: _syncVisualizationState,
+  );
+  final ValueNotifier<Duration> _positionNotifier = ValueNotifier<Duration>(
+    Duration.zero,
+  );
+  ValueListenable<AudioMeterSnapshot> get meterNotifier => _meterNotifier;
+  ValueListenable<Duration> get positionNotifier => _positionNotifier;
 
   bool _initialized = false;
   bool _ducked = false;
@@ -211,14 +223,16 @@ class AudioEngine {
   void _setupVisualization() {
     final bus = _musicBus;
     if (bus == null) return;
-    bus.setVisualizationEnabled(
-      true,
-      windowSize: 256,
-      kind: VisualizationKind.fft,
-    );
+    // Start disabled; _syncVisualizationState enables C++ FFT strictly when
+    // foreground + playing + actively observed by a visible medium stage.
+    bus.setVisualizationEnabled(false);
     _vizSub?.cancel();
     _vizSub = bus.audioVisualizationEvents.listen((data) {
-      if (!_meterController.hasListener) return;
+      if (!_meterController.hasListener && !_meterNotifier.isObserved) return;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (nowMs - _lastMeterEmitMs < 40) return; // Cap meter UI at ~25 FPS
+      _lastMeterEmitMs = nowMs;
+
       final fft = data.fftData;
       if (fft == null || fft.isEmpty) return;
 
@@ -230,25 +244,44 @@ class AudioEngine {
       final left = bus.getChannelVolume(0).clamp(0.0, 1.0);
       final right = bus.getChannelVolume(1).clamp(0.0, 1.0);
 
-      _meterController.add(
-        AudioMeterSnapshot(fftBins: _fftBinsBuffer, leftLevel: left, rightLevel: right),
+      final snap = AudioMeterSnapshot(
+        fftBins: _fftBinsBuffer,
+        leftLevel: left,
+        rightLevel: right,
       );
+      _meterNotifier.value = snap;
+      if (_meterController.hasListener) {
+        _meterController.add(snap);
+      }
     });
   }
 
   /// Pause or resume real-time FFT visualization (e.g. pause when app is in
   /// background to save battery while audio + DSP continue playing).
   void setVisualizationActive(bool active) {
+    _appForeground = active;
+    _syncVisualizationState();
+  }
+
+  void _syncVisualizationState() {
     final bus = _musicBus;
     if (!_initialized || bus == null) return;
-    if (bus.getVisualizationEnabled() == active) return;
+    final shouldEnable =
+        _appForeground &&
+        _snapshot.isPlaying &&
+        (_meterNotifier.isObserved || _meterController.hasListener);
+    if (bus.getVisualizationEnabled() == shouldEnable) return;
     bus.setVisualizationEnabled(
-      active,
+      shouldEnable,
       windowSize: 256,
       kind: VisualizationKind.fft,
     );
-    if (!active && _meterController.hasListener) {
-      _meterController.add(AudioMeterSnapshot.zero());
+    if (!shouldEnable) {
+      final zero = AudioMeterSnapshot.zero();
+      _meterNotifier.value = zero;
+      if (_meterController.hasListener) {
+        _meterController.add(zero);
+      }
     }
   }
 
@@ -851,7 +884,7 @@ class AudioEngine {
     _positionTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!_snapshot.isPlaying) return;
       final pos = _readCurrentPosition();
-      _emitPlayback(_snapshot.copyWith(position: pos));
+      _positionNotifier.value = pos;
     });
   }
 
@@ -872,9 +905,14 @@ class AudioEngine {
   }
 
   void _emitPlayback(PlaybackSnapshot next) {
+    final playChanged = _snapshot.isPlaying != next.isPlaying;
     _snapshot = next;
+    _positionNotifier.value = next.position;
     if (!_playbackController.isClosed) {
       _playbackController.add(next);
+    }
+    if (playChanged) {
+      _syncVisualizationState();
     }
   }
 
@@ -914,8 +952,32 @@ class AudioEngine {
       _sfxBus?.dispose();
     }
 
+    _meterNotifier.dispose();
+    _positionNotifier.dispose();
     await _playbackController.close();
     await _dspController.close();
     await _meterController.close();
+  }
+}
+
+class _MeterNotifier extends ValueNotifier<AudioMeterSnapshot> {
+  _MeterNotifier(super.value, {required this.onListenerChanged});
+
+  final VoidCallback onListenerChanged;
+
+  bool get isObserved => hasListeners;
+
+  @override
+  void addListener(VoidCallback listener) {
+    final wasObserved = hasListeners;
+    super.addListener(listener);
+    if (!wasObserved && hasListeners) onListenerChanged();
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    final wasObserved = hasListeners;
+    super.removeListener(listener);
+    if (wasObserved && !hasListeners) onListenerChanged();
   }
 }

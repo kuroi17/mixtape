@@ -162,9 +162,10 @@ class _Y2kPlayerStageState extends State<_Y2kPlayerStage> {
       final totalMs = playback.duration.inMilliseconds;
       if (totalMs <= 0) return;
       final deltaMs = step * math.max(1000, totalMs ~/ 40);
-      final targetMs = (playback.position.inMilliseconds + deltaMs)
-          .clamp(0, totalMs)
-          .toInt();
+      final targetMs =
+          (widget.stage.positionListenable.value.inMilliseconds + deltaMs)
+              .clamp(0, totalMs)
+              .toInt();
       final target = Duration(milliseconds: targetMs);
       unawaited(widget.stage.audioHandler.seek(target));
       _showToast('SEEK ${formatHardwareTime(target)}');
@@ -252,6 +253,7 @@ class _Y2kPlayerStageState extends State<_Y2kPlayerStage> {
                           child: Image.asset(
                             Y2kPlayerMedium._bodyAsset,
                             fit: BoxFit.fill,
+                            cacheWidth: 720,
                           ),
                         ),
 
@@ -521,10 +523,6 @@ class _Y2kLcdDisplay extends StatelessWidget {
   Widget build(BuildContext context) {
     final playback = stage.playback;
     final track = playback.currentTrack;
-    final totalMs = math.max(1, playback.duration.inMilliseconds);
-    final posMs = playback.position.inMilliseconds.clamp(0, totalMs);
-    final progress = posMs / totalMs;
-    final remaining = Duration(milliseconds: math.max(0, totalMs - posMs));
     final trackIdx = playback.queue.isEmpty ? 0 : playback.currentIndex + 1;
 
     final bgDecoration = monochrome2002
@@ -746,93 +744,120 @@ class _Y2kLcdDisplay extends StatelessWidget {
                       SizedBox(
                         height: isWide ? 34 : 24,
                         child: RepaintBoundary(
-                          child: CustomPaint(
-                            painter: _PixelFftPainter(
-                              bins: playback.isPlaying
-                                  ? stage.meter.fftBins
-                                  : Y2kPlayerMedium._zeroBins,
-                              barCount: isWide ? 22 : 16,
-                              barColor: barColor,
-                              gridColor: inkMain.withValues(alpha: 0.12),
-                            ),
-                            child: const SizedBox.expand(),
+                          child: ValueListenableBuilder(
+                            valueListenable: stage.meterListenable,
+                            builder: (context, meter, _) {
+                              return CustomPaint(
+                                painter: _PixelFftPainter(
+                                  bins: playback.isPlaying
+                                      ? meter.fftBins
+                                      : Y2kPlayerMedium._zeroBins,
+                                  barCount: isWide ? 22 : 16,
+                                  barColor: barColor,
+                                  gridColor: inkMain.withValues(alpha: 0.12),
+                                ),
+                                child: const SizedBox.expand(),
+                              );
+                            },
                           ),
                         ),
                       ),
                       const SizedBox(height: 5),
-                      // Classic glossy blue / pixel progress bar
-                      Container(
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: monochrome2002
-                              ? const Color(0xFF6B9993)
-                              : const Color(0xFFCEDAE7),
-                          borderRadius: BorderRadius.circular(3),
-                          border: Border.all(
-                            color: inkMain.withValues(alpha: 0.25),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: FractionallySizedBox(
-                          alignment: Alignment.centerLeft,
-                          widthFactor: progress.clamp(0.0, 1.0),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(2),
-                              gradient: monochrome2002
-                                  ? const LinearGradient(
-                                      colors: [
-                                        Color(0xFF15322F),
-                                        Color(0xFF1F4541),
-                                      ],
-                                    )
-                                  : const LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        Color(0xFF70C2FF),
-                                        Color(0xFF1672E0),
-                                      ],
+                      // Classic glossy blue / pixel progress bar + timers (scoped to positionListenable)
+                      ValueListenableBuilder<Duration>(
+                        valueListenable: stage.positionListenable,
+                        builder: (context, pos, _) {
+                          final liveTotalMs = math.max(
+                            1,
+                            playback.duration.inMilliseconds,
+                          );
+                          final livePosMs = pos.inMilliseconds.clamp(
+                            0,
+                            liveTotalMs,
+                          );
+                          final liveProgress = livePosMs / liveTotalMs;
+                          final liveRem = Duration(
+                            milliseconds: math.max(0, liveTotalMs - livePosMs),
+                          );
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: monochrome2002
+                                      ? const Color(0xFF6B9993)
+                                      : const Color(0xFFCEDAE7),
+                                  borderRadius: BorderRadius.circular(3),
+                                  border: Border.all(
+                                    color: inkMain.withValues(alpha: 0.25),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: FractionallySizedBox(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: liveProgress.clamp(0.0, 1.0),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(2),
+                                      gradient: monochrome2002
+                                          ? const LinearGradient(
+                                              colors: [
+                                                Color(0xFF15322F),
+                                                Color(0xFF1F4541),
+                                              ],
+                                            )
+                                          : const LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [
+                                                Color(0xFF70C2FF),
+                                                Color(0xFF1672E0),
+                                              ],
+                                            ),
                                     ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          Text(
-                            formatHardwareTime(playback.position),
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                              fontFamily: 'monospace',
-                              color: inkMain,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            wheelMode == _WheelMode.volume
-                                ? 'VOL ${(playback.volume * 100).round()}%'
-                                : 'SCRUB MODE',
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              fontFamily: 'monospace',
-                              color: inkSub,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            '-${formatHardwareTime(remaining)}',
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                              fontFamily: 'monospace',
-                              color: inkMain,
-                            ),
-                          ),
-                        ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Row(
+                                children: [
+                                  Text(
+                                    formatHardwareTime(pos),
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      fontFamily: 'monospace',
+                                      color: inkMain,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    wheelMode == _WheelMode.volume
+                                        ? 'VOL ${(playback.volume * 100).round()}%'
+                                        : 'SCRUB MODE',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                      fontFamily: 'monospace',
+                                      color: inkSub,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Text(
+                                    '-${formatHardwareTime(liveRem)}',
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      fontFamily: 'monospace',
+                                      color: inkMain,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ],
                   ),

@@ -1,22 +1,26 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
-import 'package:mixtape/mediums/shared/track_artwork.dart';
 
 /// Wave 2 Medium 7: Vintage Hi-Fi Audio Amplifier (1970s Silver Face & Walnut).
 ///
-/// Authentic studio integrated amplifier featuring:
-/// - Brushed aluminum faceplate with warm oiled walnut wood veneer side cheeks
-/// - Dual incandescent amber analog VU meters responding live to Left & Right RMS audio
-/// - Live interactive rotary knobs for Volume, Bass, Mid, Treble, and Warmth
-/// - Real-time Parametric 3-band EQ + Saturation driven directly by hardware potentiometers
-/// - Tactile mechanical flip-toggle switches (Power, Loudness, EQ Direct, Stereo/Mono)
+/// Built via true paper layering on authentic Pinterest cutouts:
+/// - `amp_faceplate.jpg` (1970s brushed silver integrated amplifier front faceplate)
+/// - `texture_walnut_wood_dark_hd.jpg` (real oiled walnut wood side cheeks)
+/// - `vu_meter_silver_dual_amber.jpg` (incandescent amber analog VU meter face)
+/// - `amp_volume_knob.png` (machined spun-aluminum rotary potentiometers)
+/// - Scoped `ValueListenableBuilder` + `RepaintBoundary` for zero-lag VU needles
 class AudioAmplifierMedium extends MediumDefinition {
   const AudioAmplifierMedium();
 
+  static const String _faceplateAsset =
+      'assets/mediums/audio_amplifier/amp_faceplate.jpg';
+  static const String _walnutAsset =
+      'assets/mediums/audio_amplifier/texture_walnut_wood_dark_hd.jpg';
   static const String _vuMeterAsset =
       'assets/mediums/audio_amplifier/vu_meter_silver_dual_amber.jpg';
   static const String _volumeKnobAsset =
@@ -33,7 +37,7 @@ class AudioAmplifierMedium extends MediumDefinition {
 
   @override
   String get shortDescription =>
-      'Brushed aluminum & walnut amp with analog VU meters and EQ knobs.';
+      'Brushed silver & walnut Hi-Fi amplifier with dual amber VU meters & live EQ.';
 
   @override
   String get audioCharacterLabel => 'Live rotary Bass / Mid / Treble + warmth';
@@ -75,7 +79,6 @@ class _AudioAmplifierStage extends StatefulWidget {
 }
 
 class _AudioAmplifierStageState extends State<_AudioAmplifierStage> {
-  // Tone control values (1.0 = 0 dB flat center, 0.4 = -6 dB cut, 1.8 = +6 dB boost)
   double _bassGain = 1.0;
   double _midGain = 1.0;
   double _trebleGain = 1.0;
@@ -84,10 +87,15 @@ class _AudioAmplifierStageState extends State<_AudioAmplifierStage> {
   bool _isPowerOn = true;
   bool _isLoudnessOn = false;
   bool _isEqDirectBypass = false;
-  bool _isStereoMode = true;
 
-  double _volKnobAngle = 0.0;
+  final ValueNotifier<double> _volKnobAngle = ValueNotifier<double>(0.0);
   double _lastVolPanAngle = 0.0;
+
+  @override
+  void dispose() {
+    _volKnobAngle.dispose();
+    super.dispose();
+  }
 
   void _onVolPanStart(DragStartDetails details, Offset center) {
     final offset = details.localPosition - center;
@@ -103,13 +111,11 @@ class _AudioAmplifierStageState extends State<_AudioAmplifierStage> {
     if (delta < -math.pi) delta += 2 * math.pi;
 
     _lastVolPanAngle = currentAngle;
-    setState(() {
-      _volKnobAngle += delta;
-    });
+    _volKnobAngle.value += delta;
 
     final currentVol = widget.stage.playback.volume;
-    final newVol = (currentVol + delta / (2 * math.pi) * 0.4).clamp(0.0, 1.0);
-    if ((newVol - currentVol).abs() > 0.02) {
+    final newVol = (currentVol + delta / (2 * math.pi) * 0.42).clamp(0.0, 1.0);
+    if ((newVol - currentVol).abs() > 0.015) {
       widget.stage.audioEngine.setVolume(newVol);
       widget.stage.tactile.trigger(TactileEvent.wheelTick);
     }
@@ -135,515 +141,450 @@ class _AudioAmplifierStageState extends State<_AudioAmplifierStage> {
 
   void _togglePower() {
     widget.stage.tactile.trigger(TactileEvent.heavySwitch);
-    setState(() {
-      _isPowerOn = !_isPowerOn;
-    });
+    setState(() => _isPowerOn = !_isPowerOn);
     if (!_isPowerOn && widget.stage.playback.isPlaying) {
-      widget.stage.audioHandler.pause();
+      unawaited(widget.stage.audioHandler.pause());
     } else if (_isPowerOn && !widget.stage.playback.isPlaying) {
-      widget.stage.audioHandler.play();
+      unawaited(widget.stage.audioHandler.play());
     }
   }
 
   void _toggleLoudness() {
     widget.stage.tactile.trigger(TactileEvent.click);
-    setState(() {
-      _isLoudnessOn = !_isLoudnessOn;
-    });
+    setState(() => _isLoudnessOn = !_isLoudnessOn);
     _applyEqToEngine();
   }
 
   void _toggleDirectBypass() {
     widget.stage.tactile.trigger(TactileEvent.click);
-    setState(() {
-      _isEqDirectBypass = !_isEqDirectBypass;
-    });
+    setState(() => _isEqDirectBypass = !_isEqDirectBypass);
     _applyEqToEngine();
-  }
-
-  void _toggleStereo() {
-    widget.stage.tactile.trigger(TactileEvent.click);
-    setState(() {
-      _isStereoMode = !_isStereoMode;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xFF0F1115),
-      child: SafeArea(
-        child: Column(
-          children: [
-            _buildAmpHeader(),
-            Expanded(
-              child: widget.isLandscape
-                  ? _buildLandscapeAmplifier()
-                  : _buildPortraitAmpRack(),
-            ),
-          ],
-        ),
+    return widget.isLandscape ? _buildLandscape() : _buildPortrait();
+  }
+
+  Widget _buildLandscape() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      child: Column(
+        children: [
+          Expanded(
+            child: Center(child: _buildAuthenticAmpChassis(maxWidth: 900)),
+          ),
+          const SizedBox(height: 8),
+          _buildToneControlStrip(compact: true),
+        ],
       ),
     );
   }
 
-  Widget _buildAmpHeader() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFF222834), width: 1)),
-      ),
-      child: Row(
+  Widget _buildPortrait() {
+    final playback = widget.stage.playback;
+    final track = playback.currentTrack;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      child: Column(
         children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back, color: Color(0xFF8E95A5)),
-            tooltip: 'Return to Hub',
-            onPressed: widget.stage.openMediumHub,
-          ),
-          const SizedBox(width: 8),
-          const Icon(Icons.tune, color: Color(0xFFD49A4A), size: 18),
-          const SizedBox(width: 8),
-          const Expanded(
-            child: Text(
-              'SA-8800 SILVER HI-FI AMP',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Color(0xFFE1E5EE),
-                fontSize: 11,
-                letterSpacing: 1.5,
-                fontWeight: FontWeight.w700,
-                fontFamily: 'monospace',
+          // Top: Authentic 1970s Walnut-Cheeked Silver Faceplate with Live Amber VU Meters
+          _buildAuthenticAmpChassis(maxWidth: 540),
+          const SizedBox(height: 10),
+          // Middle: Real Spun-Aluminum Tone Potentiometers (Bass / Mid / Treble / Warmth)
+          _buildToneControlStrip(compact: false),
+          const SizedBox(height: 10),
+          // Bottom: Big Spun-Aluminum Volume Dial + Hardware Switches + Transport
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF171A20),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFF343A46)),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              track?.title ?? 'Select a Track',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              track?.artist ?? 'SA-8800 Integrated Stereo',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF9EA6B5),
+                                fontSize: 11.5,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                _AmpSwitchTag(
+                                  label: 'POWER',
+                                  active: _isPowerOn,
+                                  accent: const Color(0xFFFF5959),
+                                  onTap: _togglePower,
+                                ),
+                                _AmpSwitchTag(
+                                  label: 'LOUD',
+                                  active: _isLoudnessOn,
+                                  accent: const Color(0xFFD49A4A),
+                                  onTap: _toggleLoudness,
+                                ),
+                                _AmpSwitchTag(
+                                  label: 'DIRECT',
+                                  active: _isEqDirectBypass,
+                                  accent: const Color(0xFF4BB8FF),
+                                  onTap: _toggleDirectBypass,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      _buildStandaloneVolumeKnob(size: 88),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      IconButton(
+                        icon: const Icon(
+                          Icons.skip_previous,
+                          color: Color(0xFFD5DCE8),
+                        ),
+                        onPressed: () {
+                          widget.stage.tactile.trigger(TactileEvent.click);
+                          unawaited(widget.stage.audioHandler.skipToPrevious());
+                        },
+                      ),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFD49A4A),
+                          foregroundColor: const Color(0xFF1A140A),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: () {
+                          widget.stage.tactile.trigger(
+                            TactileEvent.heavySwitch,
+                          );
+                          if (playback.isPlaying) {
+                            unawaited(widget.stage.audioHandler.pause());
+                          } else {
+                            unawaited(widget.stage.audioHandler.play());
+                          }
+                        },
+                        icon: Icon(
+                          playback.isPlaying ? Icons.pause : Icons.play_arrow,
+                        ),
+                        label: Text(playback.isPlaying ? 'PAUSE' : 'PLAY'),
+                      ),
+                      IconButton(
+                        icon: const Icon(
+                          Icons.skip_next,
+                          color: Color(0xFFD5DCE8),
+                        ),
+                        onPressed: () {
+                          widget.stage.tactile.trigger(TactileEvent.click);
+                          unawaited(widget.stage.audioHandler.skipToNext());
+                        },
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.queue_music, color: Color(0xFF8E95A5)),
-            tooltip: 'Audio Library',
-            onPressed: widget.stage.openLibrary,
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings, color: Color(0xFF8E95A5)),
-            tooltip: 'Settings',
-            onPressed: widget.stage.openSettings,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildLandscapeAmplifier() {
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        constraints: const BoxConstraints(maxWidth: 880, maxHeight: 300),
-        decoration: BoxDecoration(
-          color: const Color(0xFF2B1F17), // Walnut cheek base
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.85),
-              blurRadius: 26,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            _buildWalnutCheek(),
-            Expanded(
-              child: Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFFE4E9F2),
-                      Color(0xFFCCD4E2),
-                      Color(0xFFB4BDD0),
-                    ],
-                  ),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(child: _buildDualVuMeterBay(height: 84)),
-                        const SizedBox(width: 14),
-                        Expanded(child: _buildAmpTrackDisplay()),
-                      ],
-                    ),
-                    const Spacer(),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        _buildVolumeKnob(size: 64),
-                        _buildToneKnob(
-                          label: 'BASS',
-                          value: _bassGain,
-                          min: 0.4,
-                          max: 1.8,
-                          knobSize: 38,
-                          onChanged: (v) {
-                            setState(() => _bassGain = v);
-                            _applyEqToEngine();
-                          },
-                        ),
-                        _buildToneKnob(
-                          label: 'MID',
-                          value: _midGain,
-                          min: 0.4,
-                          max: 1.8,
-                          knobSize: 38,
-                          onChanged: (v) {
-                            setState(() => _midGain = v);
-                            _applyEqToEngine();
-                          },
-                        ),
-                        _buildToneKnob(
-                          label: 'TREBLE',
-                          value: _trebleGain,
-                          min: 0.4,
-                          max: 1.8,
-                          knobSize: 38,
-                          onChanged: (v) {
-                            setState(() => _trebleGain = v);
-                            _applyEqToEngine();
-                          },
-                        ),
-                        _buildToneKnob(
-                          label: 'WARMTH',
-                          value: _warmthAmount,
-                          min: 0.0,
-                          max: 0.45,
-                          knobSize: 38,
-                          onChanged: (v) {
-                            setState(() => _warmthAmount = v);
-                            _applyEqToEngine();
-                          },
-                        ),
-                        _buildAmpToggle(
-                          label: 'LOUDNESS',
-                          isOn: _isLoudnessOn,
-                          onToggle: _toggleLoudness,
-                        ),
-                        _buildAmpToggle(
-                          label: 'DIRECT',
-                          isOn: _isEqDirectBypass,
-                          onToggle: _toggleDirectBypass,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            _buildWalnutCheek(),
-          ],
-        ),
-      ),
-    );
-  }
+  /// Authentic 1970s Silver-Face Integrated Amplifier (`amp_faceplate.jpg`, 1080x363)
+  /// flanked by real oiled walnut wood side cheeks, with paper-layered incandescent
+  /// dual analog VU meters, interactive master volume dial, and toggle switch hitboxes.
+  Widget _buildAuthenticAmpChassis({required double maxWidth}) {
+    final isPlaying = widget.stage.playback.isPlaying;
 
-  Widget _buildPortraitAmpRack() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
       child: Container(
         decoration: BoxDecoration(
-          color: const Color(0xFF2B1F17),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(10),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.7),
-              blurRadius: 20,
+              color: Colors.black.withValues(alpha: 0.48),
+              blurRadius: 18,
               offset: const Offset(0, 8),
             ),
           ],
         ),
-        child: Row(
-          children: [
-            _buildWalnutCheek(width: 14),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFFE6EBF5),
-                      Color(0xFFCCD4E2),
-                      Color(0xFFB4BDD0),
-                    ],
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Real Oiled Walnut Left Cheek
+              SizedBox(
+                width: 14,
+                child: AspectRatio(
+                  aspectRatio: 14 / 150,
+                  child: Image.asset(
+                    AudioAmplifierMedium._walnutAsset,
+                    fit: BoxFit.cover,
+                    cacheWidth: 64,
                   ),
                 ),
-                child: Column(
-                  children: [
-                    _buildDualVuMeterBay(height: 120),
-                    const SizedBox(height: 14),
-                    _buildAmpTrackDisplay(),
-                    const SizedBox(height: 18),
-                    _buildVolumeKnob(size: 110),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _buildToneKnob(
-                          label: 'BASS',
-                          value: _bassGain,
-                          min: 0.4,
-                          max: 1.8,
-                          onChanged: (v) {
-                            setState(() => _bassGain = v);
-                            _applyEqToEngine();
-                          },
-                        ),
-                        _buildToneKnob(
-                          label: 'MID',
-                          value: _midGain,
-                          min: 0.4,
-                          max: 1.8,
-                          knobSize: 38,
-                          onChanged: (v) {
-                            setState(() => _midGain = v);
-                            _applyEqToEngine();
-                          },
-                        ),
-                        _buildToneKnob(
-                          label: 'TREBLE',
-                          value: _trebleGain,
-                          min: 0.4,
-                          max: 1.8,
-                          knobSize: 38,
-                          onChanged: (v) {
-                            setState(() => _trebleGain = v);
-                            _applyEqToEngine();
-                          },
-                        ),
-                        _buildToneKnob(
-                          label: 'WARMTH',
-                          value: _warmthAmount,
-                          min: 0.0,
-                          max: 0.45,
-                          knobSize: 38,
-                          onChanged: (v) {
-                            setState(() => _warmthAmount = v);
-                            _applyEqToEngine();
-                          },
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1E232C),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+              ),
+              Expanded(
+                child: AspectRatio(
+                  aspectRatio: 1080.0 / 363.0,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final w = constraints.maxWidth;
+                      final h = constraints.maxHeight;
+                      final masterKnobDia = h * 0.44;
+
+                      return Stack(
                         children: [
-                          _buildAmpToggle(
-                            label: 'POWER',
-                            isOn: _isPowerOn,
-                            onToggle: _togglePower,
+                          // Layer 1: Authentic Silver-Face Integrated Amp Plate
+                          Positioned.fill(
+                            child: RepaintBoundary(
+                              child: Image.asset(
+                                AudioAmplifierMedium._faceplateAsset,
+                                fit: BoxFit.fill,
+                                cacheWidth: 1080,
+                              ),
+                            ),
                           ),
-                          _buildAmpToggle(
-                            label: 'LOUDNESS',
-                            isOn: _isLoudnessOn,
-                            onToggle: _toggleLoudness,
+
+                          // Layer 2: Live Dual Amber Analog VU Meter Bay (replaces static blue meter)
+                          Positioned(
+                            left: w * 0.143,
+                            top: h * 0.205,
+                            width: w * 0.270,
+                            height: h * 0.260,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(3),
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  Opacity(
+                                    opacity: _isPowerOn ? 1.0 : 0.28,
+                                    child: Image.asset(
+                                      AudioAmplifierMedium._vuMeterAsset,
+                                      fit: BoxFit.cover,
+                                      cacheWidth: 420,
+                                    ),
+                                  ),
+                                  RepaintBoundary(
+                                    child: ValueListenableBuilder(
+                                      valueListenable:
+                                          widget.stage.meterListenable,
+                                      builder: (context, meter, _) {
+                                        return CustomPaint(
+                                          painter: _DualVuNeedlesPainter(
+                                            leftLevel:
+                                                (_isPowerOn && isPlaying)
+                                                ? meter.leftLevel
+                                                : 0.0,
+                                            rightLevel:
+                                                (_isPowerOn && isPlaying)
+                                                ? meter.rightLevel
+                                                : 0.0,
+                                            isPowerOn: _isPowerOn,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
-                          _buildAmpToggle(
-                            label: 'DIRECT',
-                            isOn: _isEqDirectBypass,
-                            onToggle: _toggleDirectBypass,
+
+                          // Layer 3: Real Rotating Master Volume Knob overlaid on the Volume Dial
+                          Positioned(
+                            left: w * 0.631 - masterKnobDia / 2,
+                            top: h * 0.345 - masterKnobDia / 2,
+                            width: masterKnobDia,
+                            height: masterKnobDia,
+                            child: GestureDetector(
+                              onPanStart: (d) => _onVolPanStart(
+                                d,
+                                Offset(masterKnobDia / 2, masterKnobDia / 2),
+                              ),
+                              onPanUpdate: (d) => _onVolPanUpdate(
+                                d,
+                                Offset(masterKnobDia / 2, masterKnobDia / 2),
+                              ),
+                              child: RepaintBoundary(
+                                child: ValueListenableBuilder<double>(
+                                  valueListenable: _volKnobAngle,
+                                  builder: (context, angle, knobChild) =>
+                                      Transform.rotate(
+                                        angle: angle,
+                                        child: knobChild,
+                                      ),
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      ClipOval(
+                                        child: Image.asset(
+                                          AudioAmplifierMedium._volumeKnobAsset,
+                                          fit: BoxFit.cover,
+                                          cacheWidth: 220,
+                                        ),
+                                      ),
+                                      Align(
+                                        alignment: Alignment.topCenter,
+                                        child: Container(
+                                          margin: const EdgeInsets.only(top: 4),
+                                          width: 2.5,
+                                          height: masterKnobDia * 0.22,
+                                          color: const Color(0xFF1A1E24),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                          _buildAmpToggle(
-                            label: 'STEREO',
-                            isOn: _isStereoMode,
-                            onToggle: _toggleStereo,
+
+                          // Layer 4: Direct Hitboxes over Real Power, Tone & Loudness Toggles
+                          // Power toggle (bottom-left)
+                          Positioned(
+                            left: w * 0.045,
+                            top: h * 0.56,
+                            width: w * 0.075,
+                            height: h * 0.30,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _togglePower,
+                            ),
+                          ),
+                          // Tone Direct Bypass toggle
+                          Positioned(
+                            left: w * 0.415,
+                            top: h * 0.60,
+                            width: w * 0.065,
+                            height: h * 0.28,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _toggleDirectBypass,
+                            ),
+                          ),
+                          // Loudness toggle
+                          Positioned(
+                            left: w * 0.575,
+                            top: h * 0.60,
+                            width: w * 0.065,
+                            height: h * 0.28,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _toggleLoudness,
+                            ),
                           ),
                         ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+              // Real Oiled Walnut Right Cheek
+              SizedBox(
+                width: 14,
+                child: AspectRatio(
+                  aspectRatio: 14 / 150,
+                  child: Image.asset(
+                    AudioAmplifierMedium._walnutAsset,
+                    fit: BoxFit.cover,
+                    cacheWidth: 64,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStandaloneVolumeKnob({required double size}) {
+    final volPct = (widget.stage.playback.volume * 100).round();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          onPanStart: (d) => _onVolPanStart(d, Offset(size / 2, size / 2)),
+          onPanUpdate: (d) => _onVolPanUpdate(d, Offset(size / 2, size / 2)),
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: RepaintBoundary(
+              child: ValueListenableBuilder<double>(
+                valueListenable: _volKnobAngle,
+                builder: (context, angle, knobChild) =>
+                    Transform.rotate(angle: angle, child: knobChild),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    ClipOval(
+                      child: Image.asset(
+                        AudioAmplifierMedium._volumeKnobAsset,
+                        width: size,
+                        height: size,
+                        fit: BoxFit.cover,
+                        cacheWidth: 220,
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.topCenter,
+                      child: Container(
+                        margin: const EdgeInsets.only(top: 6),
+                        width: 3,
+                        height: size * 0.22,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1F2329),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-            _buildWalnutCheek(width: 14),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildWalnutCheek({double width = 16}) {
-    return Container(
-      width: width,
-      decoration: BoxDecoration(
-        color: const Color(0xFF3B281B),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.5),
-            blurRadius: 4,
-          )
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDualVuMeterBay({required double height}) {
-    final meter = widget.stage.meter;
-    final isPlaying = widget.stage.playback.isPlaying && _isPowerOn;
-    final leftLevel = isPlaying ? meter.leftLevel : 0.0;
-    final rightLevel = isPlaying ? meter.rightLevel : 0.0;
-
-    return Container(
-      height: height,
-      decoration: BoxDecoration(
-        color: const Color(0xFF16191E),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF3D4554), width: 2),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image.asset(
-                AudioAmplifierMedium._vuMeterAsset,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Container(
-                  color: const Color(0xFF261D13),
-                ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: RepaintBoundary(
-              child: CustomPaint(
-                painter: _DualVuNeedlesPainter(
-                  leftLevel: leftLevel,
-                  rightLevel: rightLevel,
-                  isPowerOn: _isPowerOn,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAmpTrackDisplay() {
-    final track = widget.stage.playback.currentTrack;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0F1218),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF282F3E), width: 1.5),
-      ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: SizedBox(
-              width: 36,
-              height: 36,
-              child: TrackArtworkImage(
-                track: track,
-                fallbackIcon: Icons.tune,
-                fallbackAccent: const Color(0xFFD49A4A),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  (track?.title ?? 'MIXTAPE HI-FI AMPLIFIER').toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFFD6DFEF),
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  (track?.artist ?? 'READY FOR AUDIOPHILE PLAYBACK').toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFFD49A4A),
-                    fontSize: 10,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildVolumeKnob({required double size}) {
-    final knobCenter = Offset(size / 2, size / 2);
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        GestureDetector(
-          onPanStart: (d) => _onVolPanStart(d, knobCenter),
-          onPanUpdate: (d) => _onVolPanUpdate(d, knobCenter),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.6),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Transform.rotate(
-              angle: _volKnobAngle,
-              child: Image.asset(
-                AudioAmplifierMedium._volumeKnobAsset,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => Container(
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color(0xFFCCD4E2),
-                  ),
-                  child: const Center(
-                    child: Icon(Icons.volume_up, color: Color(0xFF333D4F)),
-                  ),
-                ),
-              ),
-            ),
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 3),
         Text(
-          'VOLUME ${(widget.stage.playback.volume * 100).toInt()}%',
+          'VOL $volPct%',
           style: const TextStyle(
-            color: Color(0xFF323B4B),
-            fontSize: 9,
-            fontWeight: FontWeight.w900,
+            color: Color(0xFFD49A4A),
+            fontSize: 9.5,
+            fontWeight: FontWeight.w800,
             fontFamily: 'monospace',
           ),
         ),
@@ -651,52 +592,135 @@ class _AudioAmplifierStageState extends State<_AudioAmplifierStage> {
     );
   }
 
-  Widget _buildToneKnob({
-    required String label,
-    required double value,
-    required double min,
-    required double max,
-    required ValueChanged<double> onChanged,
-    double knobSize = 50,
-  }) {
-    final pct = (value - min) / (max - min);
-    final angle = (pct - 0.5) * 2.35;
+  Widget _buildToneControlStrip({required bool compact}) {
+    final knobSize = compact ? 42.0 : 52.0;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: compact ? 6 : 10,
+      ),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1E26),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF343B48)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          _SpunAluminumToneKnob(
+            label: 'BASS',
+            value: _bassGain,
+            min: 0.4,
+            max: 1.8,
+            size: knobSize,
+            onChanged: (v) {
+              setState(() => _bassGain = v);
+              _applyEqToEngine();
+              widget.stage.tactile.trigger(TactileEvent.wheelTick);
+            },
+          ),
+          _SpunAluminumToneKnob(
+            label: 'MID',
+            value: _midGain,
+            min: 0.4,
+            max: 1.8,
+            size: knobSize,
+            onChanged: (v) {
+              setState(() => _midGain = v);
+              _applyEqToEngine();
+              widget.stage.tactile.trigger(TactileEvent.wheelTick);
+            },
+          ),
+          _SpunAluminumToneKnob(
+            label: 'TREBLE',
+            value: _trebleGain,
+            min: 0.4,
+            max: 1.8,
+            size: knobSize,
+            onChanged: (v) {
+              setState(() => _trebleGain = v);
+              _applyEqToEngine();
+              widget.stage.tactile.trigger(TactileEvent.wheelTick);
+            },
+          ),
+          _SpunAluminumToneKnob(
+            label: 'WARMTH',
+            value: _warmthAmount,
+            min: 0.0,
+            max: 0.5,
+            size: knobSize,
+            onChanged: (v) {
+              setState(() => _warmthAmount = v);
+              _applyEqToEngine();
+              widget.stage.tactile.trigger(TactileEvent.wheelTick);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SpunAluminumToneKnob extends StatelessWidget {
+  const _SpunAluminumToneKnob({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.size,
+    required this.onChanged,
+  });
+
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final double size;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final norm = ((value - min) / (max - min)).clamp(0.0, 1.0);
+    final angle = -2.2 + norm * 4.4;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         GestureDetector(
-          onVerticalDragUpdate: (details) {
-            final delta = -details.primaryDelta! / 80.0;
-            final newVal = (value + delta * (max - min)).clamp(min, max);
-            onChanged(newVal);
-            widget.stage.tactile.trigger(TactileEvent.wheelTick);
+          onVerticalDragUpdate: (d) {
+            final next = (value - d.delta.dy * 0.008 * (max - min)).clamp(
+              min,
+              max,
+            );
+            if ((next - value).abs() > 0.01) onChanged(next);
           },
-          child: Container(
-            width: knobSize,
-            height: knobSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const RadialGradient(
-                colors: [Color(0xFFE5EBF5), Color(0xFFA5B0C2)],
-              ),
-              border: Border.all(color: const Color(0xFF6B7588), width: 1.5),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.4),
-                  blurRadius: 6,
-                ),
-              ],
-            ),
+          child: SizedBox(
+            width: size,
+            height: size,
             child: Transform.rotate(
               angle: angle,
-              child: Center(
-                child: Container(
-                  width: 3,
-                  height: knobSize * 0.36,
-                  margin: EdgeInsets.only(bottom: knobSize * 0.4),
-                  color: const Color(0xFF1E232E),
-                ),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  ClipOval(
+                    child: Image.asset(
+                      AudioAmplifierMedium._volumeKnobAsset,
+                      width: size,
+                      height: size,
+                      fit: BoxFit.cover,
+                      cacheWidth: 160,
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 4),
+                      width: 2.2,
+                      height: size * 0.24,
+                      color: const Color(0xFF1A1E24),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -705,68 +729,57 @@ class _AudioAmplifierStageState extends State<_AudioAmplifierStage> {
         Text(
           label,
           style: const TextStyle(
-            color: Color(0xFF2C3443),
+            color: Color(0xFFD0D7E3),
             fontSize: 9,
-            fontWeight: FontWeight.w900,
+            fontWeight: FontWeight.w800,
             fontFamily: 'monospace',
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _buildAmpToggle({
-    required String label,
-    required bool isOn,
-    required VoidCallback onToggle,
-  }) {
-    return InkWell(
-      onTap: onToggle,
-      borderRadius: BorderRadius.circular(4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 22,
-            height: 38,
-            decoration: BoxDecoration(
-              color: const Color(0xFF11141A),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: const Color(0xFF384254), width: 1),
-            ),
-            child: AnimatedAlign(
-              duration: const Duration(milliseconds: 100),
-              alignment: isOn ? Alignment.topCenter : Alignment.bottomCenter,
-              child: Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(3),
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFE0E6F0), Color(0xFF8F9BB0)],
-                  ),
-                ),
-              ),
-            ),
+class _AmpSwitchTag extends StatelessWidget {
+  const _AmpSwitchTag({
+    required this.label,
+    required this.active,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: active ? accent.withValues(alpha: 0.22) : const Color(0xFF232833),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: active ? accent : const Color(0xFF3E4554)),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: active ? accent : const Color(0xFF9AA3B3),
+            fontSize: 9.5,
+            fontWeight: FontWeight.w800,
+            fontFamily: 'monospace',
           ),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: isOn ? const Color(0xFFD49A4A) : const Color(0xFF606D82),
-              fontSize: 8,
-              fontWeight: FontWeight.bold,
-              fontFamily: 'monospace',
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
 class _DualVuNeedlesPainter extends CustomPainter {
-  _DualVuNeedlesPainter({
+  const _DualVuNeedlesPainter({
     required this.leftLevel,
     required this.rightLevel,
     required this.isPowerOn,
@@ -789,26 +802,33 @@ class _DualVuNeedlesPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (!isPowerOn) return;
 
-    // Left Meter
     final leftCenterX = size.width * 0.25;
-    final pivotY = size.height * 0.82;
-    final leftAngle = -0.45 + (leftLevel.clamp(0.0, 1.0) * 0.9);
-    final needleLen = size.height * 0.55;
+    final pivotY = size.height * 0.84;
+    final leftAngle = -0.48 + (leftLevel.clamp(0.0, 1.0) * 0.96);
+    final needleLen = size.height * 0.62;
 
-    final leftTipX = leftCenterX + math.sin(leftAngle) * needleLen;
-    final leftTipY = pivotY - math.cos(leftAngle) * needleLen;
     canvas.drawLine(
-        Offset(leftCenterX, pivotY), Offset(leftTipX, leftTipY), _needlePaint);
-    canvas.drawCircle(Offset(leftCenterX, pivotY), 3.5, _hubPaint);
+      Offset(leftCenterX, pivotY),
+      Offset(
+        leftCenterX + math.sin(leftAngle) * needleLen,
+        pivotY - math.cos(leftAngle) * needleLen,
+      ),
+      _needlePaint,
+    );
+    canvas.drawCircle(Offset(leftCenterX, pivotY), 3.0, _hubPaint);
 
-    // Right Meter
     final rightCenterX = size.width * 0.74;
-    final rightAngle = -0.45 + (rightLevel.clamp(0.0, 1.0) * 0.9);
-    final rightTipX = rightCenterX + math.sin(rightAngle) * needleLen;
-    final rightTipY = pivotY - math.cos(rightAngle) * needleLen;
-    canvas.drawLine(Offset(rightCenterX, pivotY), Offset(rightTipX, rightTipY),
-        _needlePaint);
-    canvas.drawCircle(Offset(rightCenterX, pivotY), 3.5, _hubPaint);
+    final rightAngle = -0.48 + (rightLevel.clamp(0.0, 1.0) * 0.96);
+
+    canvas.drawLine(
+      Offset(rightCenterX, pivotY),
+      Offset(
+        rightCenterX + math.sin(rightAngle) * needleLen,
+        pivotY - math.cos(rightAngle) * needleLen,
+      ),
+      _needlePaint,
+    );
+    canvas.drawCircle(Offset(rightCenterX, pivotY), 3.0, _hubPaint);
   }
 
   @override

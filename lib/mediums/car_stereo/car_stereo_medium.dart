@@ -1,64 +1,68 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
-import 'package:mixtape/mediums/shared/track_artwork.dart';
 
-/// Wave 2 Medium 4: Car Stereo Head Unit (Late-90s JDM).
+/// Wave 2 Medium 4: JDM Car Stereo Pro-Deck (Late 1990s / Early 2000s).
 ///
-/// Authentic single/double-DIN illuminated dashboard deck featuring:
-/// - Cyan/Aqua dot-matrix VFD fluorescent display with scrolling marquee and spectrum bars
-/// - Physical interactive rotary volume encoder with 360° rotational gesture physics
-/// - 6 tactile station preset buttons with backlit illumination
-/// - Cabin DSP toggles (LOUDNESS & BASS+ booster)
-/// - Authentic brushed dark gunmetal fascia textures
+/// Built via true paper layering on top of authentic Pinterest hardware cutouts:
+/// - `chassis_pioneer_vfd.png` (front-facing headunit bezel, glowing blue dial & keys)
+/// - `knob_car_dial.png` (machined black knurled rotary potentiometer)
+/// - `texture_dark_gunmetal_brushed.jpg` (dashboard console mounting plate)
+/// - Live 12-band VFD spectrum driven via scoped `ValueListenableBuilder` + `RepaintBoundary`
 class CarStereoMedium extends MediumDefinition {
   const CarStereoMedium();
 
-  static const String _rotaryKnobAsset =
-      'assets/mediums/car_stereo/rotary_knob.png';
-  static const String _textureGunmetal =
+  static const String _chassisAsset =
+      'assets/mediums/car_stereo/chassis_pioneer_vfd.png';
+  static const String _knobAsset =
+      'assets/mediums/car_stereo/knob_car_dial.png';
+  static const String _dashTexture =
       'assets/mediums/car_stereo/texture_dark_gunmetal_brushed.jpg';
 
   static const DspProfile loudCabinProfile = DspProfile(
     id: 'car_stereo_loud',
-    name: 'Car Stereo · Loudness Active',
+    name: 'Car Stereo Cabin Loudness',
     biquadEnabled: true,
     biquadMode: BiquadMode.lowPass,
     biquadFrequencyHz: 14500,
     biquadResonance: 0.72,
-    biquadWet: 0.9,
+    biquadWet: 0.35,
     eqEnabled: true,
-    eqBassGain: 1.45,
-    eqMidGain: 0.95,
-    eqTrebleGain: 1.30,
+    eqBassGain: 1.48,
+    eqMidGain: 0.90,
+    eqTrebleGain: 1.32,
     bassBoostEnabled: true,
     bassBoostAmount: 5.5,
     bassBoostWet: 0.65,
     reverbEnabled: true,
-    reverbRoomSize: 0.18,
-    reverbDamp: 0.75,
-    reverbWidth: 0.60,
-    reverbWet: 0.12,
+    reverbRoomSize: 0.25,
+    reverbDamp: 0.78,
+    reverbWidth: 0.90,
+    reverbWet: 0.20,
+    saturationEnabled: true,
+    saturationAmount: 0.14,
+    saturationWet: 0.28,
   );
 
   @override
   String get id => 'car_stereo';
 
   @override
-  String get name => 'Car Stereo Deck';
+  String get name => 'Car Stereo';
 
   @override
-  String get eraLabel => 'Late-90s JDM';
+  String get eraLabel => '1990s–2000s Dash';
 
   @override
   String get shortDescription =>
-      'Illuminated VFD dashboard head unit with presets and rotary dial.';
+      'Authentic JDM head unit with live VFD spectrum, rotary volume dial & cabin EQ.';
 
   @override
-  String get audioCharacterLabel => 'Car cabin acoustics · Punchy bassboost';
+  String get audioCharacterLabel => 'Cabin acoustics · Punchy dash EQ';
 
   @override
   MediumWave get wave => MediumWave.wave2;
@@ -97,20 +101,26 @@ class _CarStereoStage extends StatefulWidget {
 }
 
 class _CarStereoStageState extends State<_CarStereoStage> {
-  double _knobAngle = 0.0;
+  final ValueNotifier<double> _knobAngle = ValueNotifier<double>(0.0);
   double _lastPanAngle = 0.0;
   bool _loudnessOn = false;
   bool _bassBoostOn = false;
   int _activePreset = 1;
-  int _displayMode = 0; // 0 = Spectrum + Track, 1 = Large Clock + Meter
+  int _displayMode = 0; // 0 = VFD Spectrum + Track, 1 = Large Time + Meter
 
-  void _onKnobPanStart(DragStartDetails details, Offset knobCenter) {
-    final offset = details.localPosition - knobCenter;
+  @override
+  void dispose() {
+    _knobAngle.dispose();
+    super.dispose();
+  }
+
+  void _onKnobPanStart(DragStartDetails details, Offset center) {
+    final offset = details.localPosition - center;
     _lastPanAngle = math.atan2(offset.dy, offset.dx);
   }
 
-  void _onKnobPanUpdate(DragUpdateDetails details, Offset knobCenter) {
-    final offset = details.localPosition - knobCenter;
+  void _onKnobPanUpdate(DragUpdateDetails details, Offset center) {
+    final offset = details.localPosition - center;
     final currentAngle = math.atan2(offset.dy, offset.dx);
     double delta = currentAngle - _lastPanAngle;
 
@@ -118,778 +128,737 @@ class _CarStereoStageState extends State<_CarStereoStage> {
     if (delta < -math.pi) delta += 2 * math.pi;
 
     _lastPanAngle = currentAngle;
-    setState(() {
-      _knobAngle += delta;
-    });
+    _knobAngle.value += delta;
 
     final currentVol = widget.stage.playback.volume;
-    final newVol = (currentVol + delta / (2 * math.pi) * 0.4).clamp(0.0, 1.0);
-    if ((newVol - currentVol).abs() > 0.02) {
+    final newVol = (currentVol + delta / (2 * math.pi) * 0.45).clamp(0.0, 1.0);
+    if ((newVol - currentVol).abs() > 0.015) {
       widget.stage.audioEngine.setVolume(newVol);
       widget.stage.tactile.trigger(TactileEvent.wheelTick);
     }
   }
 
+  void _togglePlayPause() {
+    widget.stage.tactile.trigger(TactileEvent.heavySwitch);
+    if (widget.stage.playback.isPlaying) {
+      unawaited(widget.stage.audioHandler.pause());
+    } else {
+      unawaited(widget.stage.audioHandler.play());
+    }
+  }
+
   void _toggleLoudness() {
     widget.stage.tactile.trigger(TactileEvent.click);
-    setState(() {
-      _loudnessOn = !_loudnessOn;
-    });
-    if (_loudnessOn) {
-      widget.stage.audioEngine.applyDspProfile(CarStereoMedium.loudCabinProfile);
-    } else {
-      widget.stage.audioEngine.applyDspProfile(DspPresets.carStereo);
-    }
+    setState(() => _loudnessOn = !_loudnessOn);
+    widget.stage.audioEngine.applyDspProfile(
+      _loudnessOn ? CarStereoMedium.loudCabinProfile : DspPresets.carStereo,
+    );
   }
 
   void _toggleBass() {
     widget.stage.tactile.trigger(TactileEvent.click);
-    setState(() {
-      _bassBoostOn = !_bassBoostOn;
-    });
+    setState(() => _bassBoostOn = !_bassBoostOn);
     final current = widget.stage.dsp.profile;
-    final updated = current.copyWith(
-      bassBoostEnabled: _bassBoostOn,
-      bassBoostAmount: _bassBoostOn ? 7.0 : 2.5,
-      bassBoostWet: _bassBoostOn ? 0.75 : 0.35,
+    widget.stage.audioEngine.applyDspProfile(
+      current.copyWith(
+        bassBoostEnabled: _bassBoostOn,
+        bassBoostAmount: _bassBoostOn ? 7.0 : 2.5,
+        bassBoostWet: _bassBoostOn ? 0.75 : 0.35,
+      ),
     );
-    widget.stage.audioEngine.applyDspProfile(updated);
   }
 
   void _selectPreset(int presetNum) {
     widget.stage.tactile.trigger(TactileEvent.click);
-    setState(() {
-      _activePreset = presetNum;
-    });
+    setState(() => _activePreset = presetNum);
     final queue = widget.stage.playback.queue;
     if (queue.isNotEmpty) {
       final targetIndex = (presetNum - 1) % queue.length;
-      widget.stage.audioHandler.skipToQueueItem(targetIndex);
+      unawaited(widget.stage.audioHandler.skipToQueueItem(targetIndex));
     }
+  }
+
+  String _fmtDuration(Duration d) {
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xFF0D0F12),
-      child: SafeArea(
-        child: Column(
-          children: [
-            _buildCarHeader(),
-            Expanded(
-              child: widget.isLandscape
-                  ? _buildLandscapeDeck()
-                  : _buildPortraitConsole(),
-            ),
-          ],
-        ),
-      ),
-    );
+    return widget.isLandscape
+        ? _buildLandscapeLayout()
+        : _buildPortraitLayout();
   }
 
-  Widget _buildCarHeader() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFF1E2229), width: 1)),
-      ),
-      child: Row(
+  Widget _buildLandscapeLayout() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+      child: Column(
         children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back, color: Color(0xFF8E95A5)),
-            tooltip: 'Return to Hub',
-            onPressed: widget.stage.openMediumHub,
-          ),
-          const SizedBox(width: 8),
-          const Icon(Icons.directions_car_filled,
-              color: Color(0xFF28D8A3), size: 18),
-          const SizedBox(width: 8),
-          const Expanded(
-            child: Text(
-              'JDM VFD-900 PRO-DECK',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Color(0xFFE1E5EE),
-                fontSize: 11,
-                letterSpacing: 1.5,
-                fontWeight: FontWeight.w700,
-                fontFamily: 'monospace',
-              ),
+          Expanded(
+            child: Center(
+              child: _buildAuthenticHeadunit(maxWidth: 880),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.queue_music, color: Color(0xFF8E95A5)),
-            tooltip: 'Audio Library',
-            onPressed: widget.stage.openLibrary,
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings, color: Color(0xFF8E95A5)),
-            tooltip: 'Settings',
-            onPressed: widget.stage.openSettings,
-          ),
+          const SizedBox(height: 8),
+          _buildPresetStrip(compact: true),
         ],
       ),
     );
   }
 
-  Widget _buildLandscapeDeck() {
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.all(12),
-        constraints: const BoxConstraints(maxWidth: 880, maxHeight: 360),
-        decoration: BoxDecoration(
-          color: const Color(0xFF16191F),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFF2D333F), width: 3),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.8),
-              blurRadius: 24,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(13),
-                child: Image.asset(
-                  CarStereoMedium._textureGunmetal,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => Container(
-                    color: const Color(0xFF14171E),
-                  ),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(13),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black.withValues(alpha: 0.35),
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: 0.65),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              child: Row(
+  Widget _buildPortraitLayout() {
+    final isPlaying = widget.stage.playback.isPlaying;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      child: Column(
+        children: [
+          // Top: Real JDM Headunit Plate with Live Paper-Layered VFD & Dial
+          _buildAuthenticHeadunit(maxWidth: 520),
+          const SizedBox(height: 12),
+          _buildPresetStrip(compact: false),
+          const SizedBox(height: 12),
+          // Lower Dash Console: Real Knurled Rotary Potentiometer Cutout + Tactile Controls
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  _buildRotaryKnobSection(size: 110),
-                  const SizedBox(width: 16),
-                  Expanded(
+                  Image.asset(
+                    CarStereoMedium._dashTexture,
+                    fit: BoxFit.cover,
+                    cacheWidth: 640,
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.45),
+                          Colors.black.withValues(alpha: 0.72),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
                     child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        Expanded(child: _buildVfdDisplay()),
-                        const SizedBox(height: 10),
-                        _buildPresetButtonsRow(),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _DashPillSwitch(
+                                  label: 'LOUD',
+                                  active: _loudnessOn,
+                                  onTap: _toggleLoudness,
+                                ),
+                                const SizedBox(height: 10),
+                                _DashPillSwitch(
+                                  label: 'BASS+',
+                                  active: _bassBoostOn,
+                                  onTap: _toggleBass,
+                                ),
+                              ],
+                            ),
+                            _buildRotaryKnobCutout(size: 118),
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _DashPillSwitch(
+                                  label: 'SRC',
+                                  active: true,
+                                  onTap: () {
+                                    widget.stage.tactile.trigger(
+                                      TactileEvent.click,
+                                    );
+                                    widget.stage.openLibrary();
+                                  },
+                                ),
+                                const SizedBox(height: 10),
+                                _DashPillSwitch(
+                                  label: 'DISP',
+                                  active: _displayMode == 1,
+                                  onTap: () {
+                                    widget.stage.tactile.trigger(
+                                      TactileEvent.click,
+                                    );
+                                    setState(
+                                      () => _displayMode = (_displayMode + 1) % 2,
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: [
+                            _DashTransportKey(
+                              icon: Icons.skip_previous,
+                              label: 'SEEK -',
+                              onTap: () {
+                                widget.stage.tactile.trigger(
+                                  TactileEvent.click,
+                                );
+                                unawaited(
+                                  widget.stage.audioHandler.skipToPrevious(),
+                                );
+                              },
+                            ),
+                            _DashTransportKey(
+                              icon: isPlaying ? Icons.pause : Icons.play_arrow,
+                              label: isPlaying ? 'PAUSE' : 'PLAY',
+                              prominent: true,
+                              onTap: _togglePlayPause,
+                            ),
+                            _DashTransportKey(
+                              icon: Icons.skip_next,
+                              label: 'SEEK +',
+                              onTap: () {
+                                widget.stage.tactile.trigger(
+                                  TactileEvent.click,
+                                );
+                                unawaited(
+                                  widget.stage.audioHandler.skipToNext(),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  _buildRightTransportKeys(),
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPortraitConsole() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          Container(
-            height: 250,
-            decoration: BoxDecoration(
-              color: const Color(0xFF16191F),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF2D333F), width: 3),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.7),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(13),
-                    child: Image.asset(
-                      CarStereoMedium._textureGunmetal,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          Container(color: const Color(0xFF14171E)),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    children: [
-                      _buildCdSlot(),
-                      const SizedBox(height: 10),
-                      Expanded(child: _buildVfdDisplay()),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _buildPresetButtonsRow(),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: const Color(0xFF12151B),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFF232834), width: 1.5),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    Column(
-                      children: [
-                        _buildCarToggleBtn(
-                          label: 'LOUD',
-                          isActive: _loudnessOn,
-                          onTap: _toggleLoudness,
-                        ),
-                        const SizedBox(height: 12),
-                        _buildCarToggleBtn(
-                          label: 'BASS+',
-                          isActive: _bassBoostOn,
-                          onTap: _toggleBass,
-                        ),
-                      ],
-                    ),
-                    _buildRotaryKnobSection(size: 130),
-                    Column(
-                      children: [
-                        _buildCarToggleBtn(
-                          label: 'SRC',
-                          isActive: true,
-                          onTap: () {
-                            widget.stage.tactile.trigger(TactileEvent.click);
-                            widget.stage.openLibrary();
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        _buildCarToggleBtn(
-                          label: 'DISP',
-                          isActive: _displayMode == 1,
-                          onTap: () {
-                            widget.stage.tactile.trigger(TactileEvent.click);
-                            setState(() {
-                              _displayMode = (_displayMode + 1) % 2;
-                            });
-                          },
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    _buildCarTransportBtn(
-                      icon: Icons.skip_previous,
-                      label: 'SEEK -',
-                      onTap: () {
-                        widget.stage.tactile.trigger(TactileEvent.click);
-                        widget.stage.audioHandler.skipToPrevious();
-                      },
-                    ),
-                    _buildCarTransportBtn(
-                      icon: widget.stage.playback.isPlaying
-                          ? Icons.pause
-                          : Icons.play_arrow,
-                      label: widget.stage.playback.isPlaying ? 'PAUSE' : 'PLAY',
-                      isProminent: true,
-                      onTap: () {
-                        widget.stage.tactile.trigger(TactileEvent.heavySwitch);
-                        if (widget.stage.playback.isPlaying) {
-                          widget.stage.audioHandler.pause();
-                        } else {
-                          widget.stage.audioHandler.play();
-                        }
-                      },
-                    ),
-                    _buildCarTransportBtn(
-                      icon: Icons.skip_next,
-                      label: 'SEEK +',
-                      onTap: () {
-                        widget.stage.tactile.trigger(TactileEvent.click);
-                        widget.stage.audioHandler.skipToNext();
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildCdSlot() {
-    return Container(
-      height: 14,
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF090A0D),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: const Color(0xFF262C38), width: 1),
-      ),
-      child: Center(
-        child: Container(
-          height: 3,
-          width: 140,
-          color: const Color(0xFF1B202A),
+  /// Authentic JDM Car Stereo Headunit (`chassis_pioneer_vfd.png`, 697x218)
+  /// with paper-layered live VFD display, interactive glowing blue rotary dial,
+  /// and hardware button hitboxes mapped directly onto the photographed chassis.
+  Widget _buildAuthenticHeadunit({required double maxWidth}) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: AspectRatio(
+        aspectRatio: 697.0 / 218.0,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final h = constraints.maxHeight;
+            final dialSize = h * 0.64;
+
+            return Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Stack(
+                children: [
+                  // Layer 1: Authentic Pinterest Car Stereo Headunit Cutout
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: Image.asset(
+                        CarStereoMedium._chassisAsset,
+                        fit: BoxFit.fill,
+                        cacheWidth: 960,
+                      ),
+                    ),
+                  ),
+
+                  // Layer 2: Live VFD Display mounted cleanly inside the real VFD window
+                  Positioned(
+                    left: w * 0.530,
+                    top: h * 0.315,
+                    width: w * 0.370,
+                    height: h * 0.340,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: _buildLiveVfdWindow(),
+                    ),
+                  ),
+
+                  // Layer 3: Interactive Rotary Dial over the real blue-ringed spun dial
+                  Positioned(
+                    left: w * 0.382 - dialSize / 2,
+                    top: h * 0.485 - dialSize / 2,
+                    width: dialSize,
+                    height: dialSize,
+                    child: GestureDetector(
+                      onTap: _togglePlayPause,
+                      onPanStart: (d) => _onKnobPanStart(
+                        d,
+                        Offset(dialSize / 2, dialSize / 2),
+                      ),
+                      onPanUpdate: (d) => _onKnobPanUpdate(
+                        d,
+                        Offset(dialSize / 2, dialSize / 2),
+                      ),
+                      child: RepaintBoundary(
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _knobAngle,
+                          builder: (context, angle, _) => Transform.rotate(
+                            angle: angle,
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              child: Container(
+                                margin: EdgeInsets.only(top: dialSize * 0.12),
+                                width: 3,
+                                height: dialSize * 0.18,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF39D5FF),
+                                  borderRadius: BorderRadius.circular(2),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0xFF39D5FF),
+                                      blurRadius: 6,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Layer 4: Hardware Touch Hitboxes directly over real photographed buttons
+                  // SRC button (bottom left blue key)
+                  Positioned(
+                    left: w * 0.055,
+                    top: h * 0.62,
+                    width: w * 0.048,
+                    height: h * 0.16,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        widget.stage.tactile.trigger(TactileEvent.click);
+                        widget.stage.openLibrary();
+                      },
+                    ),
+                  ),
+                  // DISP button (middle left round blue key)
+                  Positioned(
+                    left: w * 0.155,
+                    top: h * 0.40,
+                    width: w * 0.052,
+                    height: h * 0.18,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        widget.stage.tactile.trigger(TactileEvent.click);
+                        setState(() => _displayMode = (_displayMode + 1) % 2);
+                      },
+                    ),
+                  ),
+                  // BAND (Prev) / ENT (Play-Pause) / EQ (Loudness) / EQ-EX (Bass+) / OPEN (Next)
+                  Positioned(
+                    left: w * 0.545,
+                    top: h * 0.71,
+                    width: w * 0.055,
+                    height: h * 0.15,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        widget.stage.tactile.trigger(TactileEvent.click);
+                        unawaited(widget.stage.audioHandler.skipToPrevious());
+                      },
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.622,
+                    top: h * 0.71,
+                    width: w * 0.055,
+                    height: h * 0.15,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _togglePlayPause,
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.695,
+                    top: h * 0.71,
+                    width: w * 0.055,
+                    height: h * 0.15,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _toggleLoudness,
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.768,
+                    top: h * 0.71,
+                    width: w * 0.058,
+                    height: h * 0.15,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _toggleBass,
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.840,
+                    top: h * 0.71,
+                    width: w * 0.055,
+                    height: h * 0.15,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        widget.stage.tactile.trigger(TactileEvent.click);
+                        unawaited(widget.stage.audioHandler.skipToNext());
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _buildVfdDisplay() {
-    final track = widget.stage.playback.currentTrack;
-    final title = track?.title ?? 'NO DISC / IDLE';
-    final artist = track?.artist ?? 'INSERT CD';
-    final elapsed = widget.stage.playback.position;
-    final total = widget.stage.playback.duration;
-    final isPlaying = widget.stage.playback.isPlaying;
+  Widget _buildLiveVfdWindow() {
+    final playback = widget.stage.playback;
+    final track = playback.currentTrack;
+    final isPlaying = playback.isPlaying;
+    final volPct = (playback.volume * 100).round();
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF040A08),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFF19382F), width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF28D8A3).withValues(alpha: 0.15),
-            blurRadius: 16,
-            spreadRadius: 2,
-          ),
-        ],
-      ),
+      color: const Color(0xFF040A12),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF28D8A3).withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-                child: Text(
-                  'TR-${(_activePreset).toString().padLeft(2, '0')}',
-                  style: const TextStyle(
-                    color: Color(0xFF28D8A3),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w900,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (isPlaying) ...[
-                const Icon(Icons.album, color: Color(0xFF28D8A3), size: 12),
-                const SizedBox(width: 4),
-                const Text(
-                  'COMPACT DISC',
-                  style: TextStyle(
-                    color: Color(0xFF28D8A3),
-                    fontSize: 9,
-                    fontFamily: 'monospace',
-                    letterSpacing: 1.0,
-                  ),
-                ),
-              ],
-              const Spacer(),
-              const Text(
-                'ST / DSP',
-                style: TextStyle(
-                  color: Color(0xFF1C9E76),
-                  fontSize: 9,
-                  fontWeight: FontWeight.bold,
-                  fontFamily: 'monospace',
-                ),
-              ),
-              const SizedBox(width: 8),
               Text(
-                '${formatHardwareTime(elapsed)} / ${formatHardwareTime(total)}',
+                isPlaying ? 'PLAY' : 'PAUS',
                 style: const TextStyle(
-                  color: Color(0xFF4FFFD0),
-                  fontSize: 11,
+                  color: Color(0xFF39F5FF),
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w800,
                   fontFamily: 'monospace',
-                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ],
-          ),
-          const Spacer(),
-          Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: SizedBox(
-                  width: 32,
-                  height: 32,
-                  child: TrackArtworkImage(
-                    track: track,
-                    fallbackIcon: Icons.directions_car,
-                    fallbackAccent: const Color(0xFF28D8A3),
+              const SizedBox(width: 5),
+              if (_loudnessOn)
+                const Text(
+                  'LOUD',
+                  style: TextStyle(
+                    color: Color(0xFFFFB84D),
+                    fontSize: 8,
+                    fontWeight: FontWeight.w800,
+                    fontFamily: 'monospace',
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF55FFD8),
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.5,
-                        fontFamily: 'monospace',
-                        shadows: [
-                          Shadow(
-                            color: Color(0xFF28D8A3),
-                            blurRadius: 8,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      artist.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF1E9B76),
-                        fontSize: 10,
-                        letterSpacing: 1.2,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                  ],
+              const Spacer(),
+              Text(
+                'VOL $volPct',
+                style: const TextStyle(
+                  color: Color(0xFF7BE8FF),
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w700,
+                  fontFamily: 'monospace',
                 ),
               ),
             ],
           ),
-          const Spacer(),
-          SizedBox(
-            height: 24,
-            child: _buildVfdSpectrumBars(),
+          const SizedBox(height: 2),
+          Expanded(
+            child: _displayMode == 1
+                ? Center(
+                    child: ValueListenableBuilder<Duration>(
+                      valueListenable: widget.stage.positionListenable,
+                      builder: (context, pos, _) => Text(
+                        _fmtDuration(pos),
+                        style: const TextStyle(
+                          color: Color(0xFF39F5FF),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          fontFamily: 'monospace',
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                    ),
+                  )
+                : RepaintBoundary(
+                    child: ValueListenableBuilder(
+                      valueListenable: widget.stage.meterListenable,
+                      builder: (context, meter, _) {
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: List.generate(12, (i) {
+                            final binVal = isPlaying
+                                ? meter.fftBins[(i * 2).clamp(0, 31)]
+                                : 0.08;
+                            final segs = (binVal * 6).round().clamp(1, 6);
+                            return Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 0.8,
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: List.generate(6, (s) {
+                                    final idx = 5 - s;
+                                    final lit = idx < segs;
+                                    return Container(
+                                      height: 2.2,
+                                      margin: const EdgeInsets.only(top: 1),
+                                      color: lit
+                                          ? (idx >= 4
+                                                ? const Color(0xFFFF5C8A)
+                                                : const Color(0xFF28E7FF))
+                                          : const Color(0xFF0E2333),
+                                    );
+                                  }),
+                                ),
+                              ),
+                            );
+                          }),
+                        );
+                      },
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            (track?.title ?? 'LOAD TRACK').toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFF9DF6FF),
+              fontSize: 8.5,
+              fontWeight: FontWeight.w700,
+              fontFamily: 'monospace',
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildVfdSpectrumBars() {
-    final meter = widget.stage.meter;
-    final isPlaying = widget.stage.playback.isPlaying;
-    final leftLevel = isPlaying ? meter.leftLevel : 0.05;
-    final rightLevel = isPlaying ? meter.rightLevel : 0.05;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: List.generate(16, (i) {
-        final t = i / 15.0;
-        final baseLevel = leftLevel * (1.0 - t * 0.4) + rightLevel * (t * 0.4);
-        final jitter = (math.sin(i * 1.8 + DateTime.now().millisecond / 80) *
-                0.2 *
-                (isPlaying ? 1 : 0))
-            .clamp(0.0, 0.4);
-        final heightPct = (baseLevel * 0.8 + jitter).clamp(0.08, 1.0);
-
-        return Expanded(
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 1.5),
-            height: 24 * heightPct,
-            decoration: BoxDecoration(
-              color: i > 12
-                  ? const Color(0xFFFF5252)
-                  : i > 8
-                      ? const Color(0xFFFFD740)
-                      : const Color(0xFF28D8A3),
-              borderRadius: BorderRadius.circular(1),
-              boxShadow: [
-                BoxShadow(
-                  color: (i > 12
-                          ? const Color(0xFFFF5252)
-                          : const Color(0xFF28D8A3))
-                      .withValues(alpha: 0.6),
-                  blurRadius: 3,
-                ),
-              ],
-            ),
-          ),
-        );
-      }),
-    );
-  }
-
-  Widget _buildPresetButtonsRow() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: List.generate(6, (index) {
-        final num = index + 1;
-        final isSelected = _activePreset == num;
-        return Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: InkWell(
-              onTap: () => _selectPreset(num),
-              borderRadius: BorderRadius.circular(4),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                height: 34,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? const Color(0xFF1A382F)
-                      : const Color(0xFF161A22),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(
-                    color: isSelected
-                        ? const Color(0xFF28D8A3)
-                        : const Color(0xFF2B3342),
-                    width: 1.5,
-                  ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color:
-                                const Color(0xFF28D8A3).withValues(alpha: 0.4),
-                            blurRadius: 6,
-                          )
-                        ]
-                      : null,
-                ),
-                child: Center(
-                  child: Text(
-                    '$num',
-                    style: TextStyle(
-                      color: isSelected
-                          ? const Color(0xFF55FFD8)
-                          : const Color(0xFF8B94A7),
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      }),
-    );
-  }
-
-  Widget _buildRotaryKnobSection({required double size}) {
-    final knobCenter = Offset(size / 2, size / 2);
-
+  Widget _buildRotaryKnobCutout({required double size}) {
+    final volPct = (widget.stage.playback.volume * 100).round();
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         GestureDetector(
-          onPanStart: (d) => _onKnobPanStart(d, knobCenter),
-          onPanUpdate: (d) => _onKnobPanUpdate(d, knobCenter),
-          child: Container(
+          onTap: _togglePlayPause,
+          onPanStart: (d) => _onKnobPanStart(d, Offset(size / 2, size / 2)),
+          onPanUpdate: (d) => _onKnobPanUpdate(d, Offset(size / 2, size / 2)),
+          child: SizedBox(
             width: size,
             height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.7),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFF28D8A3).withValues(alpha: 0.45),
+                      width: 2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF28D8A3).withValues(alpha: 0.2),
+                        blurRadius: 12,
+                      ),
+                    ],
+                  ),
                 ),
-                BoxShadow(
-                  color: const Color(0xFF28D8A3).withValues(alpha: 0.15),
-                  blurRadius: 12,
-                  spreadRadius: 1,
+                RepaintBoundary(
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _knobAngle,
+                    builder: (context, angle, knobChild) =>
+                        Transform.rotate(angle: angle, child: knobChild),
+                    child: ClipOval(
+                      child: Image.asset(
+                        CarStereoMedium._knobAsset,
+                        width: size * 0.90,
+                        height: size * 0.90,
+                        fit: BoxFit.cover,
+                        cacheWidth: 256,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
-            child: Transform.rotate(
-              angle: _knobAngle,
-              child: Image.asset(
-                CarStereoMedium._rotaryKnobAsset,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => Container(
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color(0xFF242934),
-                  ),
-                  child: const Center(
-                    child: Icon(Icons.radio_button_checked,
-                        color: Color(0xFF28D8A3)),
-                  ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'VOL $volPct%',
+          style: const TextStyle(
+            color: Color(0xFF9BE7FF),
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            fontFamily: 'monospace',
+            letterSpacing: 1.1,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPresetStrip({required bool compact}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List.generate(6, (idx) {
+        final preset = idx + 1;
+        final active = _activePreset == preset;
+        return Expanded(
+          child: GestureDetector(
+            onTap: () => _selectPreset(preset),
+            child: Container(
+              height: compact ? 28 : 34,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              decoration: BoxDecoration(
+                color: active
+                    ? const Color(0xFF143140)
+                    : const Color(0xFF1A1E25),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: active
+                      ? const Color(0xFF28E7FF)
+                      : const Color(0xFF343B47),
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '$preset',
+                style: TextStyle(
+                  color: active
+                      ? const Color(0xFF7BE8FF)
+                      : const Color(0xFF8C94A3),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  fontFamily: 'monospace',
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'VOL ${(widget.stage.playback.volume * 100).toInt()}%',
-          style: const TextStyle(
-            color: Color(0xFF8B95A8),
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            fontFamily: 'monospace',
-          ),
-        ),
-      ],
+        );
+      }),
     );
   }
+}
 
-  Widget _buildRightTransportKeys() {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        _buildCarToggleBtn(
-          label: 'LOUD',
-          isActive: _loudnessOn,
-          onTap: _toggleLoudness,
-        ),
-        const SizedBox(height: 8),
-        _buildCarToggleBtn(
-          label: 'EJECT',
-          isActive: false,
-          onTap: () {
-            widget.stage.tactile.trigger(TactileEvent.heavySwitch);
-            widget.stage.openLibrary();
-          },
-        ),
-        const SizedBox(height: 8),
-        IconButton(
-          icon: Icon(
-            widget.stage.playback.isPlaying ? Icons.pause : Icons.play_arrow,
-            color: const Color(0xFF28D8A3),
-          ),
-          onPressed: () {
-            widget.stage.tactile.trigger(TactileEvent.heavySwitch);
-            if (widget.stage.playback.isPlaying) {
-              widget.stage.audioHandler.pause();
-            } else {
-              widget.stage.audioHandler.play();
-            }
-          },
-        ),
-      ],
-    );
-  }
+class _DashPillSwitch extends StatelessWidget {
+  const _DashPillSwitch({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
 
-  Widget _buildCarToggleBtn({
-    required String label,
-    required bool isActive,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(4),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Container(
+        width: 72,
+        height: 32,
         decoration: BoxDecoration(
-          color: isActive ? const Color(0xFF1E382E) : const Color(0xFF1A1E26),
-          borderRadius: BorderRadius.circular(4),
+          color: active ? const Color(0xFF12303D) : const Color(0xFF181C22),
+          borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isActive ? const Color(0xFF28D8A3) : const Color(0xFF2A313E),
-            width: 1.5,
+            color: active ? const Color(0xFF28E7FF) : const Color(0xFF3A414E),
           ),
         ),
+        alignment: Alignment.center,
         child: Text(
           label,
           style: TextStyle(
-            color: isActive ? const Color(0xFF4FFFD0) : const Color(0xFF848E9F),
+            color: active ? const Color(0xFF7BE8FF) : const Color(0xFF9EA6B5),
             fontSize: 10,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 1.0,
+            fontWeight: FontWeight.w800,
             fontFamily: 'monospace',
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildCarTransportBtn({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    bool isProminent = false,
-  }) {
-    return InkWell(
+class _DashTransportKey extends StatelessWidget {
+  const _DashTransportKey({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.prominent = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool prominent;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
       child: Container(
-        width: isProminent ? 84 : 70,
-        height: 52,
+        padding: EdgeInsets.symmetric(
+          horizontal: prominent ? 22 : 14,
+          vertical: 8,
+        ),
         decoration: BoxDecoration(
-          color: isProminent
-              ? const Color(0xFF1C3C32)
-              : const Color(0xFF161A22),
-          borderRadius: BorderRadius.circular(8),
+          color: prominent ? const Color(0xFF133642) : const Color(0xFF1A1F27),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: isProminent
-                ? const Color(0xFF28D8A3)
-                : const Color(0xFF282F3D),
-            width: isProminent ? 2 : 1.5,
+            color: prominent
+                ? const Color(0xFF28E7FF)
+                : const Color(0xFF38404D),
           ),
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               icon,
-              color: isProminent
-                  ? const Color(0xFF4FFFD0)
-                  : const Color(0xFF9EA7B8),
-              size: 22,
+              size: 18,
+              color: prominent
+                  ? const Color(0xFF7BE8FF)
+                  : const Color(0xFFD1D7E2),
             ),
-            const SizedBox(height: 2),
+            const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
-                color: isProminent
-                    ? const Color(0xFF4FFFD0)
-                    : const Color(0xFF808B9F),
-                fontSize: 8,
-                fontWeight: FontWeight.bold,
+                color: prominent
+                    ? const Color(0xFF9DF6FF)
+                    : const Color(0xFFAEB6C5),
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
                 fontFamily: 'monospace',
               ),
             ),
