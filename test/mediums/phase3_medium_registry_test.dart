@@ -29,5 +29,15 @@ void main() {
       final wave1 = MediumRegistry.byWave(MediumWave.wave1);
       expect(wave1.every((m) => m.hasCustomHardwareUi), isTrue);
     });
+
+    test('every registered medium maps to a dedicated hero cutout PNG asset', () {
+      for (final m in MediumRegistry.all) {
+        final path = MediumRegistry.heroCutoutAsset(m.id);
+        expect(path, startsWith('assets/mediums/'));
+        expect(path, endsWith('.png'));
+      }
+      expect(MediumRegistry.indexOfId('vinyl_player'), 1);
+      expect(MediumRegistry.indexOfId('missing_id'), 0);
+    });
   });
 }

@@ -16,6 +16,7 @@ import 'package:mixtape/core/library/library_controller.dart';
 import 'package:mixtape/core/library/scanner/audio_permission_service.dart';
 import 'package:mixtape/core/library/scanner/library_scanner.dart';
 import 'package:mixtape/core/settings/app_settings.dart';
+import 'package:mixtape/mediums/medium_stage_host.dart';
 import 'package:mixtape/shell/hub/medium_hub_screen.dart';
 import 'package:mixtape/shell/onboarding/onboarding_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -75,10 +76,16 @@ class MixtapeApp extends ConsumerStatefulWidget {
 
 class _MixtapeAppState extends ConsumerState<MixtapeApp>
     with WidgetsBindingObserver {
+  late final bool _resumeLastDeckOnLaunch;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Returning users launch straight into their last used hardware deck;
+    // first-time users go Welcome -> Hero Carousel -> Deck.
+    _resumeLastDeckOnLaunch =
+        ref.read(libraryControllerProvider).state.onboardingCompleted;
   }
 
   @override
@@ -100,14 +107,23 @@ class _MixtapeAppState extends ConsumerState<MixtapeApp>
     final libraryState =
         ref.watch(libraryStateProvider).asData?.value ??
         ref.read(libraryControllerProvider).state;
+    final activeMediumId =
+        ref.read(appSettingsControllerProvider).state.activeMediumId;
+
+    final Widget home;
+    if (!libraryState.onboardingCompleted) {
+      home = const OnboardingScreen();
+    } else if (_resumeLastDeckOnLaunch) {
+      home = MediumStageHost(mediumId: activeMediumId);
+    } else {
+      home = const MediumHubScreen();
+    }
 
     return MaterialApp(
       title: 'Mixtape',
       debugShowCheckedModeBanner: false,
       theme: AeroTheme.build(),
-      home: libraryState.onboardingCompleted
-          ? const MediumHubScreen()
-          : const OnboardingScreen(),
+      home: home,
     );
   }
 }

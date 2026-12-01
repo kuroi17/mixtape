@@ -171,3 +171,16 @@ Every bundled audio, texture, SFX, and hardware visual asset in **Mixtape** must
 | `echo_knob_plate.jpg` | Knurled aluminum audio mixer potentiometer dial | Knob texture plate | Curated photo (Pinterest) | PROVISIONAL | Yes |
 | `echo_rotary_knob.png` | Antialiased transparent cutout of rotary echo knob | Interactive rotary dial | Curated photo (Pinterest) | PROVISIONAL | Yes |
 
+
+---
+
+## Shell Redesign — Nocturnal Cassette Archive & Hero Carousel Cutouts
+
+| File | Description | Source / Provenance | License Status |
+|---|---|---|---|
+| `assets/textures/cassette_wall_bg.jpg` | Pre-baked dark-vignetted aligned vintage cassette grid backdrop | User-compiled photo (`design inspiration/redesign assets/6e0198...jpg`) | PROVISIONAL (Pinterest-sourced) |
+| `assets/textures/welcome_cassette_wall.jpg` | Pre-baked dark-vignetted colorful scattered cassette backdrop for Welcome | User-compiled photo (`design inspiration/redesign assets/b8259c...jpg`) | PROVISIONAL (Pinterest-sourced) |
+| `assets/mediums/y2k_player/hero_mp3_cutout.png` | Isolated front-facing classic click-wheel MP3 cutout for Hero Carousel | Curated photo (Pinterest) — alpha-masked | PROVISIONAL |
+| `assets/mediums/vinyl_player/hero_turntable_cutout.png` | Isolated walnut top-down turntable cutout for Hero Carousel | Curated photo (Pinterest) — alpha-masked | PROVISIONAL |
+| `assets/mediums/cassette_player/hero_walkman_cutout.png` | Isolated vintage red portable cassette player & headphones cutout | Curated photo (Pinterest) — alpha-masked | PROVISIONAL |
+| `assets/mediums/audio_amplifier/hero_amp_cutout.png` | Isolated vintage dual-VU silver stereo amplifier cutout | Curated photo (Pinterest) — alpha-masked | PROVISIONAL |

@@ -1,41 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:mixtape/app/theme/aero_theme.dart';
 
-/// Brushed metallic silver canvas with subtle micro-dot weave texture and
-/// ambient vignette matching early-2000s Y2K / Frutiger Aero desktop shells.
+/// Authentic pre-baked Pinterest vintage cassette wall backdrop with baked
+/// nocturnal vignette (zero live BackdropFilter blur for locked 60fps).
 class AeroMeshBackground extends StatelessWidget {
-  const AeroMeshBackground({super.key, required this.child});
+  const AeroMeshBackground({
+    super.key,
+    required this.child,
+    this.welcomeVariant = false,
+  });
 
   final Widget child;
+  final bool welcomeVariant;
 
   @override
   Widget build(BuildContext context) {
+    final asset = welcomeVariant
+        ? 'assets/textures/welcome_cassette_wall.jpg'
+        : 'assets/textures/cassette_wall_bg.jpg';
+
     return Stack(
       fit: StackFit.expand,
       children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment(0.0, -0.35),
-              radius: 1.25,
-              colors: [
-                AeroColors.canvasLight,
-                AeroColors.canvasMid,
-                AeroColors.canvasDark,
-              ],
-              stops: [0.0, 0.58, 1.0],
-            ),
-          ),
-        ),
-        const Positioned.fill(
+        const ColoredBox(color: AeroColors.canvasDark),
+        Positioned.fill(
           child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                image: DecorationImage(
-                  image: AssetImage('assets/textures/aero_mesh_tile.png'),
-                  repeat: ImageRepeat.repeat,
-                ),
-              ),
+            child: Image.asset(
+              asset,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.low,
+              gaplessPlayback: true,
             ),
           ),
         ),
@@ -45,14 +39,14 @@ class AeroMeshBackground extends StatelessWidget {
   }
 }
 
-/// Frosted brushed-silver metallic plate with crisp outer rim, top specular
-/// highlight, and soft ambient shadow.
+/// Matte nocturnal anodized hardware plate with crisp 1px edge definition
+/// and warm amber highlight rim when selected.
 class AeroSurface extends StatelessWidget {
   const AeroSurface({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
-    this.borderRadius = 20,
+    this.borderRadius = 18,
     this.highlight = false,
   });
 
@@ -71,9 +65,9 @@ class AeroSurface extends StatelessWidget {
           end: Alignment.bottomCenter,
           colors: highlight
               ? const [
-                  Color(0xFFF3F6F9),
-                  Color(0xFFE1E6EC),
-                  Color(0xFFCED5DE),
+                  Color(0xF2272A32),
+                  Color(0xF21D2027),
+                  Color(0xF215171C),
                 ]
               : const [
                   AeroColors.plateTop,
@@ -82,14 +76,14 @@ class AeroSurface extends StatelessWidget {
                 ],
         ),
         border: Border.all(
-          color: highlight ? AeroColors.aquaMid : AeroColors.borderOuter,
-          width: highlight ? 1.3 : 1.0,
+          color: highlight ? AeroColors.aquaDeep : AeroColors.borderOuter,
+          width: highlight ? 1.35 : 1.0,
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF1F2733).withValues(alpha: 0.12),
-            blurRadius: 6,
-            offset: const Offset(0, 3),
+            color: Colors.black.withValues(alpha: highlight ? 0.50 : 0.38),
+            blurRadius: highlight ? 18 : 10,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
@@ -99,7 +93,7 @@ class AeroSurface extends StatelessWidget {
   }
 }
 
-/// Recessed metallic well for search boxes, LCD strips, and segmented toggles.
+/// Recessed dark hardware bezel well for search bars, LCD readouts, and tabs.
 class InsetWell extends StatelessWidget {
   const InsetWell({
     super.key,
@@ -128,23 +122,16 @@ class InsetWell extends StatelessWidget {
               : const [AeroColors.wellTop, AeroColors.wellBottom],
         ),
         border: Border.all(
-          color: darkLcd ? const Color(0xFF3E4A58) : AeroColors.borderOuter,
+          color: darkLcd ? const Color(0xFF2B323D) : AeroColors.borderSoft,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.white.withValues(alpha: darkLcd ? 0.28 : 0.65),
-            offset: const Offset(0, 1),
-            blurRadius: 0,
-          ),
-        ],
       ),
       child: child,
     );
   }
 }
 
-/// Iconic glossy Aqua / Frutiger Aero cobalt-blue pill button with specular
-/// glass highlight capsule and tactile physical press depression.
+/// Tactile VU-amber / Braun hardware action pill button with physical press
+/// depression and clean warm contrast.
 class GlossyPillButton extends StatefulWidget {
   const GlossyPillButton({
     super.key,
@@ -169,8 +156,8 @@ class _GlossyPillButtonState extends State<GlossyPillButton> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null;
-    final hPad = widget.compact ? 14.0 : 20.0;
-    final vPad = widget.compact ? 8.0 : 12.0;
+    final hPad = widget.compact ? 14.0 : 22.0;
+    final vPad = widget.compact ? 8.5 : 13.0;
 
     return GestureDetector(
       onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
@@ -182,112 +169,66 @@ class _GlossyPillButtonState extends State<GlossyPillButton> {
           : null,
       onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 90),
-        transform: Matrix4.translationValues(0, _pressed ? 1.2 : 0.0, 0),
+        duration: const Duration(milliseconds: 85),
+        transform: Matrix4.translationValues(0, _pressed ? 1.4 : 0.0, 0),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: !enabled
-                ? const [Color(0xFFAAB4C0), Color(0xFF8C97A4)]
+                ? const [Color(0xFF3E414A), Color(0xFF2E3138)]
                 : _pressed
-                ? const [
-                    Color(0xFF1462C4),
-                    Color(0xFF0C4BA3),
-                    Color(0xFF1C75DB),
-                  ]
+                ? const [Color(0xFFD16914), Color(0xFFB55109)]
                 : const [
                     AeroColors.aquaTop,
                     AeroColors.aquaMid,
-                    AeroColors.aquaDeep,
                     AeroColors.aquaBounce,
                   ],
-            stops: !enabled
-                ? const [0.0, 1.0]
-                : _pressed
-                ? const [0.0, 0.55, 1.0]
-                : const [0.0, 0.46, 0.54, 1.0],
           ),
           border: Border.all(
-            color: enabled ? AeroColors.aquaRim : AeroColors.borderOuter,
+            color: enabled ? const Color(0xFFFFC97D) : AeroColors.borderOuter,
             width: 1.0,
           ),
           boxShadow: [
             if (enabled && !_pressed)
               BoxShadow(
-                color: AeroColors.aquaDeep.withValues(alpha: 0.34),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
+                color: AeroColors.aquaBounce.withValues(alpha: 0.42),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(999),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Upper Aqua glass reflection highlight
-              Positioned(
-                top: 1.5,
-                left: 6,
-                right: 6,
-                height: widget.compact ? 12 : 16,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.white.withValues(alpha: enabled ? 0.62 : 0.25),
-                        Colors.white.withValues(alpha: 0.06),
-                      ],
-                    ),
-                  ),
-                ),
+        padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (widget.icon != null) ...[
+              Icon(
+                widget.icon,
+                size: widget.compact ? 16 : 18,
+                color: enabled ? const Color(0xFF1A1006) : AeroColors.inkMuted,
               ),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (widget.icon != null) ...[
-                      Icon(
-                        widget.icon,
-                        size: widget.compact ? 16 : 18,
-                        color: Colors.white,
-                      ),
-                      const SizedBox(width: 7),
-                    ],
-                    Text(
-                      widget.label,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: widget.compact ? 13 : 14.5,
-                        shadows: const [
-                          Shadow(
-                            color: Color(0x6600245C),
-                            offset: Offset(0, 1),
-                            blurRadius: 1.5,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              const SizedBox(width: 7),
             ],
-          ),
+            Text(
+              widget.label,
+              style: TextStyle(
+                color: enabled ? const Color(0xFF1A1006) : AeroColors.inkMuted,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.2,
+                fontSize: widget.compact ? 13 : 14.5,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Brushed chrome pill button for secondary shell actions.
+/// Matte anodized charcoal hardware pill button for secondary shell actions.
 class ChromePillButton extends StatefulWidget {
   const ChromePillButton({
     super.key,
@@ -317,7 +258,7 @@ class _ChromePillButtonState extends State<ChromePillButton> {
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null;
     final hPad = widget.compact ? 12.0 : 16.0;
-    final vPad = widget.compact ? 7.0 : 10.0;
+    final vPad = widget.compact ? 7.5 : 10.5;
 
     return GestureDetector(
       onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
@@ -329,7 +270,7 @@ class _ChromePillButtonState extends State<ChromePillButton> {
           : null,
       onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 90),
+        duration: const Duration(milliseconds: 85),
         transform: Matrix4.translationValues(0, _pressed ? 1.0 : 0.0, 0),
         padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
         decoration: BoxDecoration(
@@ -338,22 +279,18 @@ class _ChromePillButtonState extends State<ChromePillButton> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: widget.selected || _pressed
-                ? const [Color(0xFFC5CCD4), Color(0xFFDCE1E7)]
-                : const [
-                    Color(0xFFF6F8FA),
-                    Color(0xFFDBE0E6),
-                    Color(0xFFCED4DC),
-                  ],
+                ? const [Color(0xFF2D313B), Color(0xFF20232B)]
+                : const [Color(0xFF272A32), Color(0xFF1A1C22)],
           ),
           border: Border.all(
-            color: widget.selected ? AeroColors.aquaMid : AeroColors.borderOuter,
-            width: widget.selected ? 1.25 : 1.0,
+            color: widget.selected ? AeroColors.aquaDeep : AeroColors.borderOuter,
+            width: widget.selected ? 1.2 : 1.0,
           ),
           boxShadow: [
             if (!_pressed)
               BoxShadow(
-                color: const Color(0xFF1F2733).withValues(alpha: 0.14),
-                blurRadius: 5,
+                color: Colors.black.withValues(alpha: 0.32),
+                blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
           ],
@@ -378,7 +315,7 @@ class _ChromePillButtonState extends State<ChromePillButton> {
               widget.label,
               style: TextStyle(
                 color: enabled ? AeroColors.inkPrimary : AeroColors.inkMuted,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 fontSize: widget.compact ? 12.5 : 13.5,
               ),
             ),
@@ -389,7 +326,7 @@ class _ChromePillButtonState extends State<ChromePillButton> {
   }
 }
 
-/// Circular brushed-chrome hardware orb button (echoing the Resonance top dock).
+/// Circular matte anodized hardware icon key.
 class ChromeIconButton extends StatefulWidget {
   const ChromeIconButton({
     super.key,
@@ -426,7 +363,7 @@ class _ChromeIconButtonState extends State<ChromeIconButton> {
           : null,
       onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 90),
+        duration: const Duration(milliseconds: 85),
         width: widget.size,
         height: widget.size,
         transform: Matrix4.translationValues(0, _pressed ? 1.0 : 0.0, 0),
@@ -436,22 +373,18 @@ class _ChromeIconButtonState extends State<ChromeIconButton> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: widget.active
-                ? const [AeroColors.aquaTop, AeroColors.aquaDeep]
+                ? const [AeroColors.aquaTop, AeroColors.aquaBounce]
                 : _pressed
-                ? const [Color(0xFFC3CAD3), Color(0xFFDCE1E7)]
-                : const [
-                    Color(0xFFF8FAFC),
-                    Color(0xFFDDE2E8),
-                    Color(0xFFC7CFD8),
-                  ],
+                ? const [Color(0xFF17191F), Color(0xFF23262E)]
+                : const [Color(0xFF2B2E38), Color(0xFF1B1D23)],
           ),
           border: Border.all(
-            color: widget.active ? AeroColors.aquaRim : AeroColors.borderOuter,
+            color: widget.active ? const Color(0xFFFFC97D) : AeroColors.borderOuter,
           ),
           boxShadow: [
             if (!_pressed)
               BoxShadow(
-                color: const Color(0xFF1F2733).withValues(alpha: 0.18),
+                color: Colors.black.withValues(alpha: 0.36),
                 blurRadius: 6,
                 offset: const Offset(0, 2.5),
               ),
@@ -461,7 +394,7 @@ class _ChromeIconButtonState extends State<ChromeIconButton> {
           widget.icon,
           size: widget.size * 0.48,
           color: widget.active
-              ? Colors.white
+              ? const Color(0xFF1A1006)
               : enabled
               ? AeroColors.inkPrimary
               : AeroColors.inkMuted,
@@ -493,13 +426,13 @@ class AeroLedDot extends StatelessWidget {
         shape: BoxShape.circle,
         color: color,
         border: Border.all(
-          color: Colors.black.withValues(alpha: 0.25),
+          color: Colors.black.withValues(alpha: 0.35),
           width: 0.7,
         ),
         boxShadow: [
           if (isLit)
             BoxShadow(
-              color: color.withValues(alpha: 0.65),
+              color: color.withValues(alpha: 0.7),
               blurRadius: 6,
               spreadRadius: 0.8,
             ),

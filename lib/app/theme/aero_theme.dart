@@ -1,49 +1,50 @@
 import 'package:flutter/material.dart';
 
-/// Y2K Skeuomorphic / Frutiger Aero design tokens for the Mixtape App Shell.
-/// Inspired by brushed metallic aluminum, frosted silver plates, subtle
-/// micro-dot mesh surfaces, and glossy Mac OS X Aqua cobalt pills.
+/// Nocturnal Cassette Archive design tokens for the Mixtape App Shell.
+/// Built to frame authentic Pinterest cassette walls and photographic hardware
+/// cutouts with warm dark anodized slate plates, archival cream ink, and
+/// Braun / VU-meter amber tactile hardware keys.
 class AeroColors {
   const AeroColors._();
 
-  // Metallic silver canvas & surfaces
-  static const Color canvasLight = Color(0xFFD8DCE1);
-  static const Color canvasMid = Color(0xFFC8CDD4);
-  static const Color canvasDark = Color(0xFFB5BCC5);
+  // Deep nocturnal obsidian canvas & matte charcoal hardware surfaces
+  static const Color canvasLight = Color(0xFF1A1B1F);
+  static const Color canvasMid = Color(0xFF121316);
+  static const Color canvasDark = Color(0xFF0B0C0E);
 
-  static const Color plateTop = Color(0xFFECEFF2);
-  static const Color plateMid = Color(0xFFDCDFE4);
-  static const Color plateBottom = Color(0xFFC9CFD7);
+  static const Color plateTop = Color(0xEE22242A);
+  static const Color plateMid = Color(0xEE191B20);
+  static const Color plateBottom = Color(0xEE131519);
 
-  static const Color wellTop = Color(0xFFB3B9C2);
-  static const Color wellBottom = Color(0xFFD1D6DD);
+  static const Color wellTop = Color(0xFF0E1013);
+  static const Color wellBottom = Color(0xFF171A20);
 
-  static const Color borderOuter = Color(0xFF8F97A2);
-  static const Color borderSoft = Color(0xFFA6AEB8);
-  static const Color specularWhite = Color(0xCCFFFFFF);
+  static const Color borderOuter = Color(0xFF343740);
+  static const Color borderSoft = Color(0xFF282B33);
+  static const Color specularWhite = Color(0x26FFFFFF);
 
-  // Glossy Aqua / Frutiger Aero blue accents
-  static const Color aquaTop = Color(0xFF63B8FF);
-  static const Color aquaMid = Color(0xFF1D7AE6);
-  static const Color aquaDeep = Color(0xFF0E57BA);
-  static const Color aquaBounce = Color(0xFF47A3FF);
-  static const Color aquaRim = Color(0xFF0A4394);
+  // Warm VU-amber & tangerine tactile hardware accents
+  static const Color aquaTop = Color(0xFFF8AC4A);
+  static const Color aquaMid = Color(0xFFE68324);
+  static const Color aquaDeep = Color(0xFFF5A33F);
+  static const Color aquaBounce = Color(0xFFC95E12);
+  static const Color aquaRim = Color(0xFF9E4409);
 
   // Hardware status LEDs
-  static const Color ledGreen = Color(0xFF2AD968);
-  static const Color ledAqua = Color(0xFF31B8FF);
+  static const Color ledGreen = Color(0xFF34E57A);
+  static const Color ledAqua = Color(0xFFF5A33F);
   static const Color ledAmber = Color(0xFFFFA826);
-  static const Color ledOff = Color(0xFF7B838E);
+  static const Color ledOff = Color(0xFF565B66);
 
-  // Crisp ink typography on metallic silver
-  static const Color inkPrimary = Color(0xFF1A2028);
-  static const Color inkSecondary = Color(0xFF47515E);
-  static const Color inkMuted = Color(0xFF65707E);
+  // Warm archival cream typography on dark obsidian
+  static const Color inkPrimary = Color(0xFFF2ECE1);
+  static const Color inkSecondary = Color(0xFFA9A297);
+  static const Color inkMuted = Color(0xFF736E66);
 
-  // Recessed LCD readout
-  static const Color lcdBgTop = Color(0xFF18222C);
-  static const Color lcdBgBottom = Color(0xFF212E3B);
-  static const Color lcdCyan = Color(0xFF6BE0FF);
+  // Recessed dark LCD / VFD readout
+  static const Color lcdBgTop = Color(0xFF0B0D10);
+  static const Color lcdBgBottom = Color(0xFF13171D);
+  static const Color lcdCyan = Color(0xFF5CE1FF);
 }
 
 class AeroTheme {
@@ -51,22 +52,22 @@ class AeroTheme {
 
   static ThemeData build() {
     const colorScheme = ColorScheme(
-      brightness: Brightness.light,
+      brightness: Brightness.dark,
       primary: AeroColors.aquaMid,
-      onPrimary: Colors.white,
-      primaryContainer: Color(0xFFD6EAFF),
-      onPrimaryContainer: Color(0xFF083473),
-      secondary: Color(0xFF4D5866),
-      onSecondary: Colors.white,
-      secondaryContainer: AeroColors.plateBottom,
+      onPrimary: Color(0xFF140D05),
+      primaryContainer: Color(0xFF3A2410),
+      onPrimaryContainer: Color(0xFFFFD8A8),
+      secondary: Color(0xFF8C877E),
+      onSecondary: Color(0xFF121316),
+      secondaryContainer: Color(0xFF252830),
       onSecondaryContainer: AeroColors.inkPrimary,
-      tertiary: Color(0xFF1995B8),
-      onTertiary: Colors.white,
-      error: Color(0xFFC9342B),
+      tertiary: AeroColors.lcdCyan,
+      onTertiary: Color(0xFF081920),
+      error: Color(0xFFE05247),
       onError: Colors.white,
-      surface: AeroColors.plateMid,
+      surface: Color(0xFF191B20),
       onSurface: AeroColors.inkPrimary,
-      surfaceContainerHighest: AeroColors.wellBottom,
+      surfaceContainerHighest: Color(0xFF24272F),
       onSurfaceVariant: AeroColors.inkSecondary,
       outline: AeroColors.borderOuter,
       outlineVariant: AeroColors.borderSoft,
@@ -74,19 +75,20 @@ class AeroTheme {
 
     return ThemeData(
       useMaterial3: true,
+      brightness: Brightness.dark,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AeroColors.canvasMid,
-      dividerColor: AeroColors.borderSoft.withValues(alpha: 0.65),
+      dividerColor: AeroColors.borderOuter.withValues(alpha: 0.65),
       textTheme: const TextTheme(
         headlineMedium: TextStyle(
           color: AeroColors.inkPrimary,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.4,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.5,
         ),
         titleLarge: TextStyle(
           color: AeroColors.inkPrimary,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -0.2,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.3,
         ),
         titleMedium: TextStyle(
           color: AeroColors.inkPrimary,
@@ -106,40 +108,55 @@ class AeroTheme {
         ),
         labelSmall: TextStyle(
           color: AeroColors.inkSecondary,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.4,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.6,
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: AeroColors.plateTop,
+        backgroundColor: const Color(0xFF1C1E24),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: AeroColors.borderOuter),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: AeroColors.lcdBgBottom,
-        contentTextStyle: const TextStyle(color: Colors.white),
+        backgroundColor: const Color(0xFF24272F),
+        contentTextStyle: const TextStyle(color: AeroColors.inkPrimary),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: AeroColors.borderOuter),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        labelStyle: const TextStyle(color: AeroColors.inkSecondary),
+        hintStyle: const TextStyle(color: AeroColors.inkMuted),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AeroColors.borderOuter),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AeroColors.aquaDeep, width: 1.4),
+        ),
       ),
       sliderTheme: SliderThemeData(
         activeTrackColor: AeroColors.aquaMid,
-        inactiveTrackColor: AeroColors.wellTop,
-        thumbColor: AeroColors.plateTop,
+        inactiveTrackColor: const Color(0xFF2D313B),
+        thumbColor: AeroColors.inkPrimary,
         overlayColor: AeroColors.aquaTop.withValues(alpha: 0.2),
-        trackHeight: 5,
+        trackHeight: 4,
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           return states.contains(WidgetState.selected)
-              ? Colors.white
-              : AeroColors.plateTop;
+              ? const Color(0xFF18120B)
+              : AeroColors.inkSecondary;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
           return states.contains(WidgetState.selected)
               ? AeroColors.aquaMid
-              : AeroColors.wellTop;
+              : const Color(0xFF262932);
         }),
         trackOutlineColor: WidgetStateProperty.all(AeroColors.borderOuter),
       ),

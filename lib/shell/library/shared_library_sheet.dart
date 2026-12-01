@@ -316,7 +316,7 @@ class _SegmentButton extends StatelessWidget {
                 ? const LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [AeroColors.aquaTop, AeroColors.aquaDeep],
+                    colors: [AeroColors.aquaTop, AeroColors.aquaBounce],
                   )
                 : null,
           ),
@@ -327,8 +327,8 @@ class _SegmentButton extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: selected ? Colors.white : AeroColors.inkPrimary,
+              fontWeight: FontWeight.w800,
+              color: selected ? const Color(0xFF1A1006) : AeroColors.inkPrimary,
             ),
           ),
         ),
@@ -1084,7 +1084,7 @@ class _ArtworkThumb extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: isCurrent
-              ? const [AeroColors.aquaTop, AeroColors.aquaDeep]
+              ? const [AeroColors.aquaTop, AeroColors.aquaBounce]
               : const [AeroColors.wellBottom, AeroColors.wellTop],
         ),
         border: Border.all(color: AeroColors.borderOuter),
@@ -1092,7 +1092,7 @@ class _ArtworkThumb extends StatelessWidget {
       child: Icon(
         isCurrent ? Icons.equalizer : Icons.music_note,
         size: 19,
-        color: isCurrent ? Colors.white : AeroColors.inkSecondary,
+        color: isCurrent ? const Color(0xFF1A1006) : AeroColors.inkSecondary,
       ),
     );
   }

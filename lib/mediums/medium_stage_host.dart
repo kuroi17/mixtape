@@ -10,6 +10,7 @@ import 'package:mixtape/app/theme/aero_widgets.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
 import 'package:mixtape/mediums/medium_registry.dart';
+import 'package:mixtape/shell/hub/medium_hub_screen.dart';
 import 'package:mixtape/shell/library/shared_library_sheet.dart';
 import 'package:mixtape/shell/settings/settings_screen.dart';
 
@@ -132,7 +133,18 @@ class _MediumStageHostState extends ConsumerState<MediumStageHost> {
 
   void _returnToHub() {
     ref.read(sfxHapticsProvider).trigger(TactileEvent.click);
-    Navigator.of(context).maybePop();
+    final nav = Navigator.of(context);
+    if (nav.canPop()) {
+      nav.pop();
+    } else {
+      // Returning users launch directly into their last used deck as the root
+      // route; swap cleanly to the Hero Carousel while audio stays live.
+      unawaited(
+        nav.pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => const MediumHubScreen()),
+        ),
+      );
+    }
   }
 
   @override
@@ -271,8 +283,8 @@ class _StageEdgeChromeBar extends StatelessWidget {
           children: [
             ChromePillButton(
               compact: true,
-              icon: Icons.apps_rounded,
-              label: 'Devices',
+              icon: Icons.view_carousel_rounded,
+              label: 'Decks',
               onPressed: onBackToHub,
             ),
             const SizedBox(width: 6),
