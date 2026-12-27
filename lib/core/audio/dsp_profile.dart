@@ -26,6 +26,7 @@ class DspProfile {
   const DspProfile({
     required this.id,
     required this.name,
+    this.lowCutHz = 0.0,
     this.biquadEnabled = false,
     this.biquadMode = BiquadMode.lowPass,
     this.biquadFrequencyHz = 12000.0,
@@ -62,6 +63,9 @@ class DspProfile {
 
   final String id;
   final String name;
+
+  // Dedicated speaker cabinet low-frequency roll-off (Hz; <=25 = full range)
+  final double lowCutHz;
 
   // Biquad resonant filter (LP / HP / BP)
   final bool biquadEnabled;
@@ -119,6 +123,7 @@ class DspProfile {
   DspProfile copyWith({
     String? id,
     String? name,
+    double? lowCutHz,
     bool? biquadEnabled,
     BiquadMode? biquadMode,
     double? biquadFrequencyHz,
@@ -155,6 +160,7 @@ class DspProfile {
     return DspProfile(
       id: id ?? this.id,
       name: name ?? this.name,
+      lowCutHz: (lowCutHz ?? this.lowCutHz).clamp(0.0, 600.0),
       biquadEnabled: biquadEnabled ?? this.biquadEnabled,
       biquadMode: biquadMode ?? this.biquadMode,
       biquadFrequencyHz: (biquadFrequencyHz ?? this.biquadFrequencyHz).clamp(
@@ -229,6 +235,7 @@ class DspPresets {
   static const DspProfile y2kPlayer = DspProfile(
     id: 'y2k_player',
     name: 'Y2K MP3 Player',
+    lowCutHz: 120,
     biquadEnabled: true,
     biquadMode: BiquadMode.lowPass,
     biquadFrequencyHz: 12500,
@@ -246,6 +253,7 @@ class DspPresets {
   static const DspProfile vinyl = DspProfile(
     id: 'vinyl_player',
     name: 'Vinyl Turntable',
+    lowCutHz: 55,
     biquadEnabled: true,
     biquadMode: BiquadMode.lowPass,
     biquadFrequencyHz: 5400,
@@ -265,6 +273,7 @@ class DspPresets {
   static const DspProfile cassette = DspProfile(
     id: 'cassette_player',
     name: 'Cassette Deck',
+    lowCutHz: 68,
     biquadEnabled: true,
     biquadMode: BiquadMode.lowPass,
     biquadFrequencyHz: 3900,
@@ -286,6 +295,7 @@ class DspPresets {
   static const DspProfile carStereo = DspProfile(
     id: 'car_stereo',
     name: 'Car Stereo',
+    lowCutHz: 38,
     eqEnabled: true,
     eqBassGain: 1.78,
     eqMidGain: 0.72,
@@ -307,6 +317,7 @@ class DspPresets {
   static const DspProfile radioFm = DspProfile(
     id: 'radio_fm',
     name: 'FM Boombox',
+    lowCutHz: 85,
     biquadEnabled: true,
     biquadMode: BiquadMode.lowPass,
     biquadFrequencyHz: 7200,
@@ -329,6 +340,7 @@ class DspPresets {
   static const DspProfile radioAm = DspProfile(
     id: 'radio_am',
     name: 'AM Radio',
+    lowCutHz: 380,
     biquadEnabled: true,
     biquadMode: BiquadMode.bandPass,
     biquadFrequencyHz: 1250,
@@ -348,6 +360,7 @@ class DspPresets {
   static const DspProfile crtTv = DspProfile(
     id: 'crt_tv',
     name: 'CRT Television',
+    lowCutHz: 155,
     biquadEnabled: true,
     biquadMode: BiquadMode.bandPass,
     biquadFrequencyHz: 1450,
@@ -368,6 +381,7 @@ class DspPresets {
   static const DspProfile audioAmp = DspProfile(
     id: 'audio_amplifier',
     name: 'Hi-Fi Amplifier',
+    lowCutHz: 0,
     eqEnabled: true,
     eqBassGain: 1.46,
     eqMidGain: 1.06,
@@ -388,15 +402,16 @@ class DspPresets {
   static const DspProfile flatScreenTv = DspProfile(
     id: 'flat_screen_tv',
     name: 'Flat-Screen TV',
+    lowCutHz: 250,
     biquadEnabled: true,
-    biquadMode: BiquadMode.highPass,
-    biquadFrequencyHz: 260,
-    biquadResonance: 0.95,
-    biquadWet: 0.96,
+    biquadMode: BiquadMode.lowPass,
+    biquadFrequencyHz: 11200,
+    biquadResonance: 0.85,
+    biquadWet: 0.88,
     eqEnabled: true,
-    eqBassGain: 0.48,
-    eqMidGain: 1.30,
-    eqTrebleGain: 1.42,
+    eqBassGain: 0.46,
+    eqMidGain: 1.32,
+    eqTrebleGain: 1.38,
     reverbEnabled: true,
     reverbRoomSize: 0.52,
     reverbDamp: 0.54,
@@ -411,6 +426,7 @@ class DspPresets {
   static const DspProfile musicTv = DspProfile(
     id: 'music_tv',
     name: 'Music TV Broadcast',
+    lowCutHz: 65,
     biquadEnabled: true,
     biquadMode: BiquadMode.lowPass,
     biquadFrequencyHz: 6200,
@@ -431,6 +447,7 @@ class DspPresets {
   static const DspProfile karaoke = DspProfile(
     id: 'karaoke_system',
     name: 'Karaoke Machine',
+    lowCutHz: 75,
     eqEnabled: true,
     eqBassGain: 1.06,
     eqMidGain: 1.36,

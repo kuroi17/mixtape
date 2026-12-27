@@ -1,55 +1,54 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
 import 'package:mixtape/mediums/shared/hardware_knob.dart';
-import 'package:mixtape/mediums/shared/track_artwork.dart';
 
-/// Wave 1 Medium 3: Cassette Deck (1980s–1990s).
+/// Wave 1 Medium 3: Cassette Deck (1970s–1990s Silver Open-Well Stereo Deck).
 ///
-/// Built from authentic brushed steel plates (`deck_dark_metal.jpg`,
-/// `deck_silver_metal.jpg`), a real clear cassette shell (`cassette_shell.png`),
-/// and dual rotating 6-tooth reel cogs (`tape_spool.png`) with dynamic
-/// progress-linked magnetic tape pack shift, chunky mechanical piano keys,
-/// hold-to-whir FF/REW scrubbing, and live Type I / Type II CrO2 tape EQ.
+/// 100% Authentic Floating Hardware Cutouts (zero Flutter containers):
+/// - `cassette_deck_cutout.png` (authentic Pioneer CT-F1000 brushed silver open-well
+///   cassette deck with spinning dual reels, live swinging dual amber VU needles,
+///   glowing PEAK/PLAY/CrO2 LEDs, live 3-digit counter, rotating ENHANCER/HISS/VOLUME
+///   spun-aluminum knobs, and clickable/holdable chrome REW/FF/STOP/PLAY/EJECT keys)
+/// - Portrait companion: Floating clear cassette shell (`cassette_shell.png`) with
+///   large rotating 6-tooth spools (`tape_spool.png`) and handwritten track label
 class CassettePlayerMedium extends MediumDefinition {
   const CassettePlayerMedium();
 
+  static const String _deckChassisAsset =
+      'assets/mediums/cassette_player/cassette_deck_cutout.png';
   static const String _shellAsset =
       'assets/mediums/cassette_player/cassette_shell.png';
   static const String _spoolAsset =
       'assets/mediums/cassette_player/tape_spool.png';
-  static const String _darkMetalAsset =
-      'assets/mediums/cassette_player/deck_dark_metal.jpg';
-  static const String _silverMetalAsset =
-      'assets/mediums/cassette_player/deck_silver_metal.jpg';
   static const String _volKnobAsset =
       'assets/mediums/audio_amplifier/amp_volume_knob.png';
 
   static const DspProfile chromeTapeProfile = DspProfile(
     id: 'cassette_chrome_type2',
     name: 'Cassette Type II CrO2',
+    lowCutHz: 58,
     biquadEnabled: true,
     biquadMode: BiquadMode.lowPass,
-    biquadFrequencyHz: 11200,
-    biquadResonance: 0.8,
-    biquadWet: 0.82,
+    biquadFrequencyHz: 8800,
+    biquadResonance: 0.85,
+    biquadWet: 0.86,
     eqEnabled: true,
-    eqBassGain: 1.12,
-    eqMidGain: 1.08,
-    eqTrebleGain: 0.94,
+    eqBassGain: 1.24,
+    eqMidGain: 1.14,
+    eqTrebleGain: 0.88,
     saturationEnabled: true,
-    saturationAmount: 0.16,
-    saturationWet: 0.35,
-    wowFlutterDepth: 0.0024,
+    saturationAmount: 0.22,
+    saturationWet: 0.42,
+    wowFlutterDepth: 0.0028,
     wowFlutterPeriodMs: 740,
     ambientTexture: AmbientTextureId.tapeHiss,
-    ambientVolume: 0.10,
+    ambientVolume: 0.14,
   );
 
   @override
@@ -63,7 +62,7 @@ class CassettePlayerMedium extends MediumDefinition {
 
   @override
   String get shortDescription =>
-      'Clear dual-reel cassette window with chunky mechanical piano keys.';
+      'Silver open-well stereo cassette deck with spinning reels, VU meters & chrome keys.';
 
   @override
   String get audioCharacterLabel => 'Tape saturation · Wow/flutter · Soft hiss';
@@ -111,12 +110,14 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
   final ValueNotifier<({double left, double right})> _reelAngles =
       ValueNotifier<({double left, double right})>((left: 0.0, right: 0.0));
 
-  bool _silverDeck = false;
   bool _chromeType2 = false;
+  double _enhancerWarmth = 0.42;
+  double _hissLevel = 0.26;
   int _scrubDirection = 0; // -1 = REW, 0 = none, +1 = FF
   Timer? _scrubTimer;
   DateTime? _scrubPressStart;
   bool _scrubDidSeek = false;
+  String? _activeKey;
 
   @override
   void initState() {
@@ -153,7 +154,6 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
           1.0,
         );
 
-    // Authentic cassette physics: smaller tape pack spins faster for constant linear tape speed
     final baseSpeed = _scrubDirection != 0 ? 14.5 * _scrubDirection : 2.6;
     final leftFactor = 0.72 + progress * 0.55;
     final rightFactor = 1.27 - progress * 0.55;
@@ -165,12 +165,28 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
     );
   }
 
+  void _applyTapeDsp() {
+    final base = _chromeType2
+        ? CassettePlayerMedium.chromeTapeProfile
+        : DspPresets.cassette;
+    widget.stage.audioEngine.applyDspProfile(
+      base.copyWith(
+        saturationAmount: _enhancerWarmth.clamp(0.05, 0.65),
+        saturationWet: (_enhancerWarmth * 1.35).clamp(0.10, 0.85),
+        ambientVolume: _hissLevel.clamp(0.0, 0.65),
+      ),
+    );
+  }
+
   void _startScrub(int direction) {
     _scrubTimer?.cancel();
     _scrubPressStart = DateTime.now();
     _scrubDidSeek = false;
     widget.stage.tactile.trigger(TactileEvent.cassetteClunk);
-    setState(() => _scrubDirection = direction);
+    setState(() {
+      _scrubDirection = direction;
+      _activeKey = direction < 0 ? 'rew' : 'ff';
+    });
 
     void stepSeek() {
       _scrubDidSeek = true;
@@ -181,7 +197,10 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
           (widget.stage.positionListenable.value.inMilliseconds +
                   direction * 1500)
               .clamp(0, totalMs);
-      widget.stage.tactile.trigger(TactileEvent.wheelTick, volumeOverride: 0.35);
+      widget.stage.tactile.trigger(
+        TactileEvent.wheelTick,
+        volumeOverride: 0.35,
+      );
       unawaited(widget.stage.audioHandler.seek(Duration(milliseconds: nextMs)));
     }
 
@@ -198,9 +217,11 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
         ? 999
         : DateTime.now().difference(_scrubPressStart!).inMilliseconds;
     _scrubTimer?.cancel();
-    setState(() => _scrubDirection = 0);
+    setState(() {
+      _scrubDirection = 0;
+      _activeKey = null;
+    });
 
-    // Quick tap on REW / FF skips track; hold whir-scrubs tape!
     if (!_scrubDidSeek && elapsedMs < 240) {
       if (dir < 0) {
         unawaited(widget.stage.audioHandler.skipToPrevious());
@@ -239,997 +260,591 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
 
   void _toggleTapeType() {
     widget.stage.tactile.trigger(TactileEvent.heavySwitch);
-    final next = !_chromeType2;
-    setState(() => _chromeType2 = next);
-    widget.stage.audioEngine.applyDspProfile(
-      next ? CassettePlayerMedium.chromeTapeProfile : DspPresets.cassette,
-    );
-  }
-
-  void _toggleDeckFinish() {
-    widget.stage.tactile.trigger(TactileEvent.click);
-    setState(() => _silverDeck = !_silverDeck);
+    setState(() {
+      _chromeType2 = !_chromeType2;
+      _hissLevel = _chromeType2 ? 0.14 : 0.26;
+      _enhancerWarmth = _chromeType2 ? 0.22 : 0.42;
+    });
+    _applyTapeDsp();
   }
 
   @override
   Widget build(BuildContext context) {
-    return widget.isLandscape
-        ? _buildLandscape(context)
-        : _buildPortrait(context);
+    return widget.isLandscape ? _buildLandscape() : _buildPortrait();
   }
 
-  Widget _buildPortrait(BuildContext context) {
-    final playback = widget.stage.playback;
-    final totalMs = math.max(1, playback.duration.inMilliseconds);
-    final progress =
-        (widget.stage.positionListenable.value.inMilliseconds / totalMs).clamp(
-          0.0,
-          1.0,
-        );
-
+  Widget _buildLandscape() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-      child: _CassetteMetalHousing(
-        silverDeck: _silverDeck,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            children: [
-              // Top badge row: Tape Counter + Tape Type + Finish toggle
-              Row(
-                children: [
-                  _TapeCounterReadout(
-                    positionListenable: widget.stage.positionListenable,
-                    isPlaying: playback.isPlaying,
-                    scrubDirection: _scrubDirection,
-                  ),
-                  const Spacer(),
-                  _DeckMiniSwitch(
-                    label: _chromeType2 ? 'CrO2 II' : 'NORM I',
-                    active: _chromeType2,
-                    onTap: _toggleTapeType,
-                  ),
-                  const SizedBox(width: 6),
-                  _DeckMiniSwitch(
-                    label: _silverDeck ? 'SILVER' : 'STEEL',
-                    active: _silverDeck,
-                    onTap: _toggleDeckFinish,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Main Cassette Window Bay
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0E1116),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.22),
-                      width: 1.4,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Center(
-                    child: _AnimatedCassetteUnit(
-                      stage: widget.stage,
-                      reelAngles: _reelAngles,
-                      progress: progress,
-                      chromeType2: _chromeType2,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              // Live L/R amber peak LED meter + track prev/next quick strip
-              _CassettePeakStrip(stage: widget.stage, silverDeck: _silverDeck),
-              const SizedBox(height: 12),
-
-              // Chunky bottom mechanical piano-key transport deck
-              _PianoKeyTransportDeck(
-                isPlaying: playback.isPlaying,
-                scrubDirection: _scrubDirection,
-                silverDeck: _silverDeck,
-                onRewDown: () => _startScrub(-1),
-                onRewUp: _stopScrub,
-                onPlay: _pressPlay,
-                onFfDown: () => _startScrub(1),
-                onFfUp: _stopScrub,
-                onPause: _pressPause,
-                onStop: _pressStop,
-                onEject: _pressEject,
-              ),
-            ],
-          ),
-        ),
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+      child: Center(child: _buildAuthenticStereoDeck(maxWidth: 940)),
     );
   }
 
-  Widget _buildLandscape(BuildContext context) {
-    final playback = widget.stage.playback;
-    final totalMs = math.max(1, playback.duration.inMilliseconds);
-    final progress =
-        (widget.stage.positionListenable.value.inMilliseconds / totalMs).clamp(
-          0.0,
-          1.0,
-        );
-
+  Widget _buildPortrait() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-      child: _CassetteMetalHousing(
-        silverDeck: _silverDeck,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-          child: Column(
-            children: [
-              // Upper ~66%: Wide illuminated cassette window + side counter & switches
-              Expanded(
-                flex: 65,
-                child: Row(
-                  children: [
-                    // Left bay: Wide Cassette Window
-                    Expanded(
-                      flex: 7,
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0E1116),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.22),
-                            width: 1.4,
-                          ),
-                        ),
-                        child: Center(
-                          child: _AnimatedCassetteUnit(
-                            stage: widget.stage,
-                            reelAngles: _reelAngles,
-                            progress: progress,
-                            chromeType2: _chromeType2,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    // Right bay: Counter, Live Peak Meter, Track Skip, Type I/II
-                    Expanded(
-                      flex: 4,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _TapeCounterReadout(
-                                  positionListenable:
-                                      widget.stage.positionListenable,
-                                  isPlaying: playback.isPlaying,
-                                  scrubDirection: _scrubDirection,
-                                ),
-                              ),
-                            ],
-                          ),
-                          _CassettePeakStrip(
-                            stage: widget.stage,
-                            silverDeck: _silverDeck,
-                          ),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              _DeckMiniSwitch(
-                                label: _chromeType2 ? 'TYPE II CrO2' : 'TYPE I',
-                                active: _chromeType2,
-                                onTap: _toggleTapeType,
-                              ),
-                              _DeckMiniSwitch(
-                                label: _silverDeck ? 'SILVER' : 'STEEL',
-                                active: _silverDeck,
-                                onTap: _toggleDeckFinish,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              // Lower ~34%: Full-width chunky mechanical piano keys
-              _PianoKeyTransportDeck(
-                isPlaying: playback.isPlaying,
-                scrubDirection: _scrubDirection,
-                silverDeck: _silverDeck,
-                compactHeight: true,
-                onRewDown: () => _startScrub(-1),
-                onRewUp: _stopScrub,
-                onPlay: _pressPlay,
-                onFfDown: () => _startScrub(1),
-                onFfUp: _stopScrub,
-                onPause: _pressPause,
-                onStop: _pressStop,
-                onEject: _pressEject,
-              ),
-            ],
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 14),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          // Top: Authentic Floating Clear Cassette Shell with Spinning Spools & Handwritten Label
+          Expanded(
+            flex: 5,
+            child: Center(child: _buildFloatingCassetteShell()),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CassetteMetalHousing extends StatelessWidget {
-  const _CassetteMetalHousing({required this.silverDeck, required this.child});
-
-  final bool silverDeck;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: silverDeck ? const Color(0xFF7B848E) : const Color(0xFF454B53),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.36),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
+          const SizedBox(height: 14),
+          // Bottom: Authentic Silver Open-Well Stereo Cassette Deck (VU meters, knobs & chrome keys)
+          Expanded(
+            flex: 5,
+            child: Center(child: _buildAuthenticStereoDeck(maxWidth: 560)),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20.5),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.asset(
-              silverDeck
-                  ? CassettePlayerMedium._silverMetalAsset
-                  : CassettePlayerMedium._darkMetalAsset,
-              fit: BoxFit.cover,
-            ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: silverDeck ? 0.22 : 0.08),
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.26),
-                  ],
-                ),
-              ),
-            ),
-            child,
-          ],
-        ),
-      ),
     );
   }
-}
 
-/// Renders the authentic transparent cassette (`cassette_shell.png`), dynamic
-/// left/right magnetic tape pack thickness, dual spinning 6-tooth cogs
-/// (`tape_spool.png`), and classic handwritten-style mixtape label strip.
-class _AnimatedCassetteUnit extends StatelessWidget {
-  const _AnimatedCassetteUnit({
-    required this.stage,
-    required this.reelAngles,
-    required this.progress,
-    required this.chromeType2,
-  });
+  /// Authentic Open-Well Silver Stereo Cassette Deck (`cassette_deck_cutout.png`, 934x395)
+  /// with spinning exposed reels, live dual amber VU needles, glowing status LEDs,
+  /// live 3-digit counter, 3 rotating spun-aluminum knobs, and real chrome transport keys.
+  Widget _buildAuthenticStereoDeck({required double maxWidth}) {
+    final playback = widget.stage.playback;
+    final isPlaying = playback.isPlaying;
 
-  final MediumStageContext stage;
-  final ValueListenable<({double left, double right})> reelAngles;
-  final double progress;
-  final bool chromeType2;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.60),
+              blurRadius: 24,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: AspectRatio(
+            aspectRatio: 934.0 / 395.0,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final w = constraints.maxWidth;
+                final h = constraints.maxHeight;
+                final spoolDia = h * 0.150;
+                final knobDia = h * 0.185;
 
-  @override
-  Widget build(BuildContext context) {
-    final track = stage.playback.currentTrack;
-
-    return AspectRatio(
-      aspectRatio: 1200.0 / 801.0,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final w = constraints.maxWidth;
-          final h = constraints.maxHeight;
-
-          // Measured exact spool hub centers on cassette_shell.png (1200x801)
-          final leftCenter = Offset(w * 0.2880, h * 0.4765);
-          final rightCenter = Offset(w * 0.7120, h * 0.4817);
-          final cogDiameter = w * 0.232;
-
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // 1. Dark recessed magnetic tape-well interior & dynamic tape pack shift
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: _TapePackPainter(
-                    leftCenter: leftCenter,
-                    rightCenter: rightCenter,
-                    hubRadius: cogDiameter * 0.5,
-                    progress: progress,
-                  ),
-                ),
-              ),
-
-              // 2. Left spinning 6-tooth cassette cog (exact alignment)
-              Positioned(
-                left: leftCenter.dx - cogDiameter / 2,
-                top: leftCenter.dy - cogDiameter / 2,
-                width: cogDiameter,
-                height: cogDiameter,
-                child: RepaintBoundary(
-                  child: ValueListenableBuilder<({double left, double right})>(
-                    valueListenable: reelAngles,
-                    builder: (context, angles, spoolChild) =>
-                        Transform.rotate(angle: angles.left, child: spoolChild),
-                    child: Image.asset(
-                      CassettePlayerMedium._spoolAsset,
-                      fit: BoxFit.contain,
-                      cacheWidth: 256,
-                    ),
-                  ),
-                ),
-              ),
-
-              // 3. Right spinning 6-tooth cassette cog (exact alignment)
-              Positioned(
-                left: rightCenter.dx - cogDiameter / 2,
-                top: rightCenter.dy - cogDiameter / 2,
-                width: cogDiameter,
-                height: cogDiameter,
-                child: RepaintBoundary(
-                  child: ValueListenableBuilder<({double left, double right})>(
-                    valueListenable: reelAngles,
-                    builder: (context, angles, spoolChild) => Transform.rotate(
-                      angle: angles.right,
-                      child: spoolChild,
-                    ),
-                    child: Image.asset(
-                      CassettePlayerMedium._spoolAsset,
-                      fit: BoxFit.contain,
-                      cacheWidth: 256,
-                    ),
-                  ),
-                ),
-              ),
-
-              // 4. Authentic clear plastic cassette shell overlay
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Image.asset(
-                    CassettePlayerMedium._shellAsset,
-                    fit: BoxFit.fill,
-                    cacheWidth: 800,
-                  ),
-                ),
-              ),
-
-              // 5. Classic top mixtape sticker strip (keeps spool windows unobstructed)
-              Positioned(
-                left: w * 0.09,
-                right: w * 0.09,
-                top: h * 0.085,
-                height: h * 0.20,
-                child: GestureDetector(
-                  onTap: stage.openLibrary,
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: w * 0.032,
-                      vertical: h * 0.014,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF3EBD9).withValues(alpha: 0.93),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: const Color(0xFFB5A48B),
-                        width: 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.24),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
+                return Stack(
+                  children: [
+                    // Layer 1: Authentic Pioneer CT-F1000 Silver Cassette Deck Photo
+                    Positioned.fill(
+                      child: RepaintBoundary(
+                        child: Image.asset(
+                          CassettePlayerMedium._deckChassisAsset,
+                          fit: BoxFit.fill,
+                          cacheWidth: 960,
                         ),
-                      ],
+                      ),
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: chromeType2
-                                ? const Color(0xFF1F3B5C)
-                                : const Color(0xFFB74523),
-                            borderRadius: BorderRadius.circular(2.5),
-                          ),
-                          child: Text(
-                            'A',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
-                              fontSize: math.max(9.0, h * 0.055),
+
+                    // Layer 2: Spinning Cassette Spool Hubs inside the open cassette well
+                    Positioned(
+                      left: w * 0.222 - spoolDia / 2,
+                      top: h * 0.365 - spoolDia / 2,
+                      width: spoolDia,
+                      height: spoolDia,
+                      child: IgnorePointer(
+                        child: RepaintBoundary(
+                          child: ValueListenableBuilder<
+                              ({double left, double right})>(
+                            valueListenable: _reelAngles,
+                            builder: (context, angles, child) =>
+                                Transform.rotate(
+                                  angle: angles.left,
+                                  child: child,
+                                ),
+                            child: Image.asset(
+                              CassettePlayerMedium._spoolAsset,
+                              fit: BoxFit.contain,
+                              cacheWidth: 120,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 7),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                track?.title ?? 'UNTITLED MIXTAPE',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: math.max(9.5, h * 0.056),
-                                  fontWeight: FontWeight.w800,
-                                  color: const Color(0xFF1E1A16),
-                                  height: 1.05,
+                      ),
+                    ),
+                    Positioned(
+                      left: w * 0.324 - spoolDia / 2,
+                      top: h * 0.365 - spoolDia / 2,
+                      width: spoolDia,
+                      height: spoolDia,
+                      child: IgnorePointer(
+                        child: RepaintBoundary(
+                          child: ValueListenableBuilder<
+                              ({double left, double right})>(
+                            valueListenable: _reelAngles,
+                            builder: (context, angles, child) =>
+                                Transform.rotate(
+                                  angle: angles.right,
+                                  child: child,
                                 ),
-                              ),
-                              Text(
-                                track?.artist ?? 'Tap sticker to load tape',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: math.max(8.0, h * 0.044),
-                                  fontWeight: FontWeight.w600,
-                                  color: const Color(0xFF5A5045),
-                                  height: 1.05,
-                                ),
-                              ),
-                            ],
+                            child: Image.asset(
+                              CassettePlayerMedium._spoolAsset,
+                              fit: BoxFit.contain,
+                              cacheWidth: 120,
+                            ),
                           ),
                         ),
-                        Text(
-                          chromeType2 ? 'C-60 CrO2' : 'C-60 LN',
-                          style: TextStyle(
-                            fontSize: math.max(7.5, h * 0.038),
-                            fontWeight: FontWeight.w800,
-                            fontFamily: 'monospace',
-                            color: const Color(0xFF6B5D4D),
+                      ),
+                    ),
+
+                    // Layer 3: Live Swinging Analog VU Needles over BOTH Amber VU Bays
+                    Positioned(
+                      left: w * 0.494,
+                      top: h * 0.120,
+                      width: w * 0.180,
+                      height: h * 0.226,
+                      child: IgnorePointer(
+                        child: RepaintBoundary(
+                          child: ValueListenableBuilder(
+                            valueListenable: widget.stage.meterListenable,
+                            builder: (context, meter, _) => CustomPaint(
+                              painter: _SingleVuNeedlePainter(
+                                level: isPlaying ? meter.leftLevel : 0.0,
+                              ),
+                            ),
                           ),
                         ),
-                      ],
+                      ),
+                    ),
+                    Positioned(
+                      left: w * 0.730,
+                      top: h * 0.120,
+                      width: w * 0.180,
+                      height: h * 0.226,
+                      child: IgnorePointer(
+                        child: RepaintBoundary(
+                          child: ValueListenableBuilder(
+                            valueListenable: widget.stage.meterListenable,
+                            builder: (context, meter, _) => CustomPaint(
+                              painter: _SingleVuNeedlePainter(
+                                level: isPlaying ? meter.rightLevel : 0.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Layer 4: Live Glowing PEAK / PLAY / CrO2 LEDs
+                    Positioned(
+                      left: w * 0.695,
+                      top: h * 0.126,
+                      child: IgnorePointer(
+                        child: ValueListenableBuilder(
+                          valueListenable: widget.stage.meterListenable,
+                          builder: (context, meter, _) {
+                            final peak =
+                                isPlaying &&
+                                (meter.leftLevel > 0.72 ||
+                                    meter.rightLevel > 0.72);
+                            return _deckLed(
+                              size: h * 0.032,
+                              color: const Color(0xFFFF3646),
+                              lit: peak,
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: w * 0.695,
+                      top: h * 0.216,
+                      child: IgnorePointer(
+                        child: _deckLed(
+                          size: h * 0.032,
+                          color: const Color(0xFFFF3646),
+                          lit: isPlaying,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: w * 0.695,
+                      top: h * 0.312,
+                      child: IgnorePointer(
+                        child: _deckLed(
+                          size: h * 0.032,
+                          color: const Color(0xFF39FF6E),
+                          lit: _chromeType2,
+                        ),
+                      ),
+                    ),
+
+                    // Layer 5: Live 3-Digit Mechanical Tape Counter
+                    Positioned(
+                      left: w * 0.476,
+                      top: h * 0.526,
+                      width: w * 0.060,
+                      height: h * 0.074,
+                      child: IgnorePointer(
+                        child: Container(
+                          color: const Color(0xFF141517),
+                          alignment: Alignment.center,
+                          child: ValueListenableBuilder<Duration>(
+                            valueListenable: widget.stage.positionListenable,
+                            builder: (context, pos, _) {
+                              final digits = (pos.inSeconds % 1000)
+                                  .toString()
+                                  .padLeft(3, '0');
+                              return FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  digits,
+                                  style: const TextStyle(
+                                    color: Color(0xFFEBE8DE),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 2.2,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Layer 6: Three Real Rotating Spun-Aluminum Knobs
+                    // ENHANCER (Tape Warmth / Saturation)
+                    Positioned(
+                      left: w * 0.648 - knobDia / 2,
+                      top: h * 0.564 - knobDia / 2,
+                      child: HardwareRotaryKnob(
+                        assetPath: CassettePlayerMedium._volKnobAsset,
+                        value: _enhancerWarmth,
+                        min: 0.05,
+                        max: 0.65,
+                        size: knobDia,
+                        indicatorColor: const Color(0xFFD9362C),
+                        onChanged: (v) {
+                          setState(() => _enhancerWarmth = v);
+                          _applyTapeDsp();
+                          widget.stage.tactile.trigger(TactileEvent.wheelTick);
+                        },
+                      ),
+                    ),
+                    // BALANCE -> Tape Hiss Depth (tap = toggle CrO2)
+                    Positioned(
+                      left: w * 0.757 - knobDia / 2,
+                      top: h * 0.564 - knobDia / 2,
+                      child: HardwareRotaryKnob(
+                        assetPath: CassettePlayerMedium._volKnobAsset,
+                        value: _hissLevel,
+                        min: 0.0,
+                        max: 0.60,
+                        size: knobDia,
+                        indicatorColor: const Color(0xFFD9362C),
+                        onTap: _toggleTapeType,
+                        onChanged: (v) {
+                          setState(() => _hissLevel = v);
+                          _applyTapeDsp();
+                          widget.stage.tactile.trigger(TactileEvent.wheelTick);
+                        },
+                      ),
+                    ),
+                    // VOLUME (Master Output, tap = Play/Pause)
+                    Positioned(
+                      left: w * 0.865 - knobDia / 2,
+                      top: h * 0.564 - knobDia / 2,
+                      child: HardwareRotaryKnob(
+                        assetPath: CassettePlayerMedium._volKnobAsset,
+                        value: playback.volume,
+                        size: knobDia,
+                        indicatorColor: const Color(0xFFD9362C),
+                        onTap: _pressPause,
+                        onChanged: (v) {
+                          widget.stage.audioEngine.setVolume(v);
+                          widget.stage.tactile.trigger(TactileEvent.wheelTick);
+                        },
+                      ),
+                    ),
+
+                    // Layer 7: Real Chrome Piano Transport Keys (REW | FF | STOP | PLAY | EJECT/LIB)
+                    // REW (tap = Prev, hold = whir rewind)
+                    Positioned(
+                      left: w * 0.135,
+                      top: h * 0.755,
+                      width: w * 0.054,
+                      height: h * 0.140,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (_) => _startScrub(-1),
+                        onTapUp: (_) => _stopScrub(),
+                        onTapCancel: _stopScrub,
+                        child: _pianoKeyOverlay(pressed: _activeKey == 'rew'),
+                      ),
+                    ),
+                    // FF (tap = Next, hold = whir fast-forward)
+                    Positioned(
+                      left: w * 0.190,
+                      top: h * 0.755,
+                      width: w * 0.054,
+                      height: h * 0.140,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (_) => _startScrub(1),
+                        onTapUp: (_) => _stopScrub(),
+                        onTapCancel: _stopScrub,
+                        child: _pianoKeyOverlay(pressed: _activeKey == 'ff'),
+                      ),
+                    ),
+                    // STOP
+                    Positioned(
+                      left: w * 0.246,
+                      top: h * 0.755,
+                      width: w * 0.060,
+                      height: h * 0.140,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _pressStop,
+                        child: _pianoKeyOverlay(pressed: !isPlaying),
+                      ),
+                    ),
+                    // PLAY
+                    Positioned(
+                      left: w * 0.308,
+                      top: h * 0.755,
+                      width: w * 0.058,
+                      height: h * 0.140,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _pressPlay,
+                        child: _pianoKeyOverlay(
+                          pressed: isPlaying,
+                          tint: const Color(0xFFF2B632),
+                        ),
+                      ),
+                    ),
+                    // REC / EJECT -> Library
+                    Positioned(
+                      left: w * 0.368,
+                      top: h * 0.755,
+                      width: w * 0.056,
+                      height: h * 0.140,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _pressEject,
+                        child: _pianoKeyOverlay(pressed: false),
+                      ),
+                    ),
+
+                    // Layer 8: Metal Lever Switches (POWER, PAUSE, TAPE CrO2 BIAS)
+                    Positioned(
+                      left: w * 0.042,
+                      top: h * 0.74,
+                      width: w * 0.048,
+                      height: h * 0.18,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _pressPause,
+                      ),
+                    ),
+                    Positioned(
+                      left: w * 0.472,
+                      top: h * 0.74,
+                      width: w * 0.042,
+                      height: h * 0.18,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _pressPause,
+                      ),
+                    ),
+                    Positioned(
+                      left: w * 0.650,
+                      top: h * 0.71,
+                      width: w * 0.062,
+                      height: h * 0.20,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _toggleTapeType,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Authentic Floating Clear Cassette Shell (`cassette_shell.png`) for Portrait,
+  /// displaying handwritten J-card title + large spinning 6-tooth spools.
+  Widget _buildFloatingCassetteShell() {
+    final track = widget.stage.playback.currentTrack;
+
+    return GestureDetector(
+      onTap: _pressEject,
+      child: AspectRatio(
+        aspectRatio: 1.58,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final h = constraints.maxHeight;
+            final spoolDia = h * 0.255;
+
+            return Stack(
+              children: [
+                // Spinning 6-tooth cogs positioned cleanly behind the punched shell windows
+                Positioned(
+                  left: w * 0.295 - spoolDia / 2,
+                  top: h * 0.465 - spoolDia / 2,
+                  width: spoolDia,
+                  height: spoolDia,
+                  child: RepaintBoundary(
+                    child: ValueListenableBuilder<({double left, double right})>(
+                      valueListenable: _reelAngles,
+                      builder: (context, angles, child) =>
+                          Transform.rotate(angle: angles.left, child: child),
+                      child: Image.asset(
+                        CassettePlayerMedium._spoolAsset,
+                        fit: BoxFit.contain,
+                        cacheWidth: 160,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          );
-        },
+                Positioned(
+                  left: w * 0.705 - spoolDia / 2,
+                  top: h * 0.465 - spoolDia / 2,
+                  width: spoolDia,
+                  height: spoolDia,
+                  child: RepaintBoundary(
+                    child: ValueListenableBuilder<({double left, double right})>(
+                      valueListenable: _reelAngles,
+                      builder: (context, angles, child) =>
+                          Transform.rotate(angle: angles.right, child: child),
+                      child: Image.asset(
+                        CassettePlayerMedium._spoolAsset,
+                        fit: BoxFit.contain,
+                        cacheWidth: 160,
+                      ),
+                    ),
+                  ),
+                ),
+                // Authentic Transparent Clear Cassette Shell Cutout
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: Image.asset(
+                      CassettePlayerMedium._shellAsset,
+                      fit: BoxFit.fill,
+                      cacheWidth: 720,
+                    ),
+                  ),
+                ),
+                // Handwritten archival label stamped on the cassette paper strip
+                Positioned(
+                  left: w * 0.14,
+                  right: w * 0.14,
+                  top: h * 0.125,
+                  height: h * 0.155,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        (track?.title ?? 'SIDE A · TAP TO LOAD TAPE')
+                            .toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF1D1B18),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.7,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                      Text(
+                        '${track?.artist ?? 'Mixtape Archive'} · ${_chromeType2 ? 'CrO2 70μs' : 'FERRIC 120μs'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF4A453D),
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w700,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _deckLed({required double size, required Color color, required bool lit}) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: lit ? color : Colors.transparent,
+        boxShadow: lit
+            ? [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.9),
+                  blurRadius: 8,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
+      ),
+    );
+  }
+
+  Widget _pianoKeyOverlay({required bool pressed, Color tint = Colors.black}) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 90),
+      transform: Matrix4.translationValues(0, pressed ? 2.5 : 0, 0),
+      decoration: BoxDecoration(
+        color: pressed ? tint.withValues(alpha: 0.22) : Colors.transparent,
+        borderRadius: BorderRadius.circular(2),
+        border: pressed
+            ? Border.all(color: tint.withValues(alpha: 0.55), width: 1)
+            : null,
       ),
     );
   }
 }
 
-class _TapePackPainter extends CustomPainter {
-  const _TapePackPainter({
-    required this.leftCenter,
-    required this.rightCenter,
-    required this.hubRadius,
-    required this.progress,
-  });
+class _SingleVuNeedlePainter extends CustomPainter {
+  const _SingleVuNeedlePainter({required this.level});
 
-  final Offset leftCenter;
-  final Offset rightCenter;
-  final double hubRadius;
-  final double progress;
+  final double level;
+
+  static final Paint _needlePaint = Paint()
+    ..color = const Color(0xFF141312)
+    ..strokeWidth = 1.6
+    ..strokeCap = StrokeCap.round;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Magnetic oxide tape pack shrinks on left supply reel and grows on right take-up reel
-    final maxExtra = hubRadius * 0.85;
-    final minExtra = hubRadius * 0.14;
-    final leftOuterR = hubRadius + minExtra + (1.0 - progress) * (maxExtra - minExtra);
-    final rightOuterR = hubRadius + minExtra + progress * (maxExtra - minExtra);
-
-    final packPaint = Paint()..color = const Color(0xFF1A1412);
-    final sheenPaint = Paint()
-      ..color = const Color(0xFF3E3028).withValues(alpha: 0.45)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
-
-    // Draw dark deck spindles behind hub holes
-    final spindleBg = Paint()..color = const Color(0xFF101318);
-    canvas.drawCircle(leftCenter, leftOuterR, packPaint);
-    canvas.drawCircle(rightCenter, rightOuterR, packPaint);
-
-    // Subtle concentric tape winding lines
-    for (double f = 0.25; f <= 0.9; f += 0.32) {
-      canvas.drawCircle(
-        leftCenter,
-        hubRadius + (leftOuterR - hubRadius) * f,
-        sheenPaint,
-      );
-      canvas.drawCircle(
-        rightCenter,
-        hubRadius + (rightOuterR - hubRadius) * f,
-        sheenPaint,
-      );
-    }
-
-    canvas.drawCircle(leftCenter, hubRadius * 0.72, spindleBg);
-    canvas.drawCircle(rightCenter, hubRadius * 0.72, spindleBg);
-  }
-
-  @override
-  bool shouldRepaint(covariant _TapePackPainter oldDelegate) =>
-      oldDelegate.progress != progress;
-}
-
-class _TapeCounterReadout extends StatelessWidget {
-  const _TapeCounterReadout({
-    required this.positionListenable,
-    required this.isPlaying,
-    required this.scrubDirection,
-  });
-
-  final ValueListenable<Duration> positionListenable;
-  final bool isPlaying;
-  final int scrubDirection;
-
-  @override
-  Widget build(BuildContext context) {
-    final status = scrubDirection < 0
-        ? 'REW <<'
-        : scrubDirection > 0
-        ? 'FF >>'
-        : isPlaying
-        ? 'PLAY'
-        : 'STOP';
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E1216),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white24),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: scrubDirection != 0
-                  ? const Color(0xFFF2B632)
-                  : isPlaying
-                  ? const Color(0xFF34E57A)
-                  : const Color(0xFF565E68),
-            ),
-          ),
-          const SizedBox(width: 7),
-          ValueListenableBuilder<Duration>(
-            valueListenable: positionListenable,
-            builder: (context, pos, _) => Text(
-              formatHardwareTime(pos),
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.4,
-                color: Color(0xFFFFC65C),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            status,
-            style: const TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 9.5,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF9EB0C4),
-            ),
-          ),
-        ],
-      ),
+    final cx = size.width * 0.50;
+    final pivotY = size.height * 0.92;
+    final angle = -0.68 + level.clamp(0.0, 1.0) * 1.36;
+    final len = size.height * 0.78;
+    canvas.drawLine(
+      Offset(cx, pivotY),
+      Offset(cx + math.sin(angle) * len, pivotY - math.cos(angle) * len),
+      _needlePaint,
     );
   }
-}
-
-class _CassettePeakStrip extends StatelessWidget {
-  const _CassettePeakStrip({required this.stage, required this.silverDeck});
-
-  final MediumStageContext stage;
-  final bool silverDeck;
 
   @override
-  Widget build(BuildContext context) {
-    final playing = stage.playback.isPlaying;
-
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: const Color(0xFF101419),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white24),
-            ),
-            child: RepaintBoundary(
-              child: ValueListenableBuilder(
-                valueListenable: stage.meterListenable,
-                builder: (context, meter, _) {
-                  final left = playing ? meter.leftLevel : 0.0;
-                  final right = playing ? meter.rightLevel : 0.0;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _LedMeterRow(label: 'L', level: left),
-                      const SizedBox(height: 5),
-                      _LedMeterRow(label: 'R', level: right),
-                    ],
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        HardwareRotaryKnob(
-          assetPath: CassettePlayerMedium._volKnobAsset,
-          value: stage.playback.volume,
-          size: 46,
-          label: 'OUTPUT',
-          labelColor: silverDeck
-              ? const Color(0xFF28303A)
-              : const Color(0xFFD6CEC2),
-          onChanged: (v) {
-            stage.tactile.trigger(TactileEvent.wheelTick);
-            stage.audioEngine.setVolume(v);
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class _LedMeterRow extends StatelessWidget {
-  const _LedMeterRow({required this.label, required this.level});
-
-  final String label;
-  final double level;
-
-  @override
-  Widget build(BuildContext context) {
-    const segments = 12;
-    final lit = (level.clamp(0.0, 1.0) * segments).round();
-
-    return Row(
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 9,
-            fontFamily: 'monospace',
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF9FB0C2),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Row(
-            children: List.generate(segments, (i) {
-              final active = i < lit;
-              final segColor = i >= 10
-                  ? const Color(0xFFFF4D4D)
-                  : i >= 7
-                  ? const Color(0xFFF2B632)
-                  : const Color(0xFF34E57A);
-              return Expanded(
-                child: Container(
-                  height: 6,
-                  margin: const EdgeInsets.symmetric(horizontal: 1),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(1.5),
-                    color: active ? segColor : const Color(0xFF252D36),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PianoKeyTransportDeck extends StatelessWidget {
-  const _PianoKeyTransportDeck({
-    required this.isPlaying,
-    required this.scrubDirection,
-    required this.silverDeck,
-    required this.onRewDown,
-    required this.onRewUp,
-    required this.onPlay,
-    required this.onFfDown,
-    required this.onFfUp,
-    required this.onPause,
-    required this.onStop,
-    required this.onEject,
-    this.compactHeight = false,
-  });
-
-  final bool isPlaying;
-  final int scrubDirection;
-  final bool silverDeck;
-  final VoidCallback onRewDown;
-  final VoidCallback onRewUp;
-  final VoidCallback onPlay;
-  final VoidCallback onFfDown;
-  final VoidCallback onFfUp;
-  final VoidCallback onPause;
-  final VoidCallback onStop;
-  final VoidCallback onEject;
-  final bool compactHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    final keyHeight = compactHeight ? 48.0 : 58.0;
-
-    return Container(
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.42),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _MechanicalPianoKey(
-              icon: Icons.fast_rewind,
-              label: 'REW',
-              height: keyHeight,
-              latched: scrubDirection < 0,
-              silverDeck: silverDeck,
-              onTapDown: onRewDown,
-              onTapUp: onRewUp,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Expanded(
-            flex: 2,
-            child: _MechanicalPianoKey(
-              icon: Icons.play_arrow,
-              label: 'PLAY',
-              height: keyHeight,
-              latched: isPlaying && scrubDirection == 0,
-              accentLed: const Color(0xFF34E57A),
-              silverDeck: silverDeck,
-              onTap: onPlay,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Expanded(
-            child: _MechanicalPianoKey(
-              icon: Icons.fast_forward,
-              label: 'FF',
-              height: keyHeight,
-              latched: scrubDirection > 0,
-              silverDeck: silverDeck,
-              onTapDown: onFfDown,
-              onTapUp: onFfUp,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Expanded(
-            child: _MechanicalPianoKey(
-              icon: Icons.pause,
-              label: 'PAUSE',
-              height: keyHeight,
-              latched: !isPlaying && scrubDirection == 0,
-              accentLed: const Color(0xFFF2B632),
-              silverDeck: silverDeck,
-              onTap: onPause,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Expanded(
-            child: _MechanicalPianoKey(
-              icon: Icons.stop,
-              label: 'STOP',
-              height: keyHeight,
-              latched: false,
-              silverDeck: silverDeck,
-              onTap: onStop,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Expanded(
-            child: _MechanicalPianoKey(
-              icon: Icons.eject,
-              label: 'EJECT',
-              height: keyHeight,
-              latched: false,
-              silverDeck: silverDeck,
-              onTap: onEject,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MechanicalPianoKey extends StatefulWidget {
-  const _MechanicalPianoKey({
-    required this.icon,
-    required this.label,
-    required this.height,
-    required this.latched,
-    required this.silverDeck,
-    this.accentLed,
-    this.onTap,
-    this.onTapDown,
-    this.onTapUp,
-  });
-
-  final IconData icon;
-  final String label;
-  final double height;
-  final bool latched;
-  final bool silverDeck;
-  final Color? accentLed;
-  final VoidCallback? onTap;
-  final VoidCallback? onTapDown;
-  final VoidCallback? onTapUp;
-
-  @override
-  State<_MechanicalPianoKey> createState() => _MechanicalPianoKeyState();
-}
-
-class _MechanicalPianoKeyState extends State<_MechanicalPianoKey> {
-  bool _pressing = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final depressed = _pressing || widget.latched;
-    final colors = widget.silverDeck
-        ? (depressed
-              ? const [Color(0xFFB7C0CB), Color(0xFFD5DCE4)]
-              : const [Color(0xFFF2F5F9), Color(0xFFC2CBD6)])
-        : (depressed
-              ? const [Color(0xFF20252C), Color(0xFF2E343D)]
-              : const [Color(0xFF454C56), Color(0xFF262B32)]);
-
-    final fgColor = widget.silverDeck
-        ? const Color(0xFF1E2630)
-        : const Color(0xFFE7EDF4);
-
-    return GestureDetector(
-      onTap: widget.onTap,
-      onTapDown: (_) {
-        setState(() => _pressing = true);
-        widget.onTapDown?.call();
-      },
-      onTapUp: (_) {
-        setState(() => _pressing = false);
-        widget.onTapUp?.call();
-      },
-      onTapCancel: () {
-        setState(() => _pressing = false);
-        widget.onTapUp?.call();
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 80),
-        height: widget.height,
-        transform: Matrix4.translationValues(0, depressed ? 2.5 : 0, 0),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(7),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: colors,
-          ),
-          border: Border.all(
-            color: depressed && widget.accentLed != null
-                ? widget.accentLed!.withValues(alpha: 0.85)
-                : Colors.black.withValues(alpha: 0.55),
-          ),
-          boxShadow: depressed
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    blurRadius: 4,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              widget.icon,
-              size: 18,
-              color: depressed && widget.accentLed != null
-                  ? widget.accentLed
-                  : fgColor,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              widget.label,
-              style: TextStyle(
-                fontSize: 8.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
-                color: fgColor.withValues(alpha: 0.85),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DeckMiniSwitch extends StatelessWidget {
-  const _DeckMiniSwitch({
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(6),
-          color: active
-              ? const Color(0xFFF2B632).withValues(alpha: 0.22)
-              : Colors.black.withValues(alpha: 0.35),
-          border: Border.all(
-            color: active ? const Color(0xFFF2B632) : Colors.white24,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 9.5,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.6,
-            color: active ? const Color(0xFFFFD67A) : const Color(0xFFD5DDE6),
-          ),
-        ),
-      ),
-    );
-  }
+  bool shouldRepaint(covariant _SingleVuNeedlePainter oldDelegate) =>
+      oldDelegate.level != level;
 }

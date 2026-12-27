@@ -94,6 +94,7 @@ class PlatformWebAudioPlayer {
   _JsAudioNode? _source;
 
   // Bus 1 DSP nodes
+  _JsBiquadFilterNode? _highPass;
   _JsBiquadFilterNode? _eqLow;
   _JsBiquadFilterNode? _eqMid;
   _JsBiquadFilterNode? _eqHigh;
@@ -173,6 +174,11 @@ class PlatformWebAudioPlayer {
     final ctx = _JsAudioContext();
     _ctx = ctx;
 
+    _highPass = ctx.createBiquadFilter()
+      ..type = 'highpass'
+      ..frequency.value = 18.0
+      ..q.value = 0.85;
+
     _eqLow = ctx.createBiquadFilter()
       ..type = 'lowshelf'
       ..frequency.value = 115.0;
@@ -227,6 +233,7 @@ class PlatformWebAudioPlayer {
     // -> split(shaperDry / shaper->shaperWet) -> shaperOut
     // -> compressor (dry) + echoDelay -> echoFeedback -> echoDelay & echoWet -> compressor
     // -> masterGain -> analyser -> destination
+    _highPass!.connect(_eqLow!);
     _eqLow!.connect(_eqMid!);
     _eqMid!.connect(_eqHigh!);
     _eqHigh!.connect(_bassBoost!);
@@ -313,6 +320,11 @@ class PlatformWebAudioPlayer {
   void applyDsp(DspProfile profile) {
     _currentProfile = profile;
     if (_ctx == null) return;
+
+    // 0. Physical speaker cabinet low-cut (true dual HP + LP band-limiting)
+    _highPass?.frequency.value = profile.lowCutHz > 25.0
+        ? profile.lowCutHz.clamp(30.0, 600.0)
+        : 18.0;
 
     // 1. 3-band EQ
     if (profile.eqEnabled) {
@@ -434,10 +446,10 @@ class PlatformWebAudioPlayer {
     _audio = audio;
     _applyPlaybackRate();
 
-    if (_ctx != null && _eqLow != null) {
+    if (_ctx != null && _highPass != null) {
       try {
         _source = _ctx!.createMediaElementSource(audio);
-        _source!.connect(_eqLow!);
+        _source!.connect(_highPass!);
         _masterGain?.gain.value = _volume;
       } catch (e) {
         debugPrint('WebAudio source attach fallback: $e');

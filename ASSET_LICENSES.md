@@ -62,6 +62,7 @@ Every bundled audio, texture, SFX, and hardware visual asset in **Mixtape** must
 | File | Description | Source / Provenance | License Status | Unbranded |
 |---|---|---|---|---|
 | `cassette_shell.png` | Straight-on clear plastic audio cassette shell with punched spool windows | User-curated photo (Pinterest) — alpha-cutout | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes (zero logos) |
+| `cassette_deck_cutout.png` | Silver open-well stereo cassette deck chassis with dual VU meters & piano keys (934x395) | Curated photo (Pinterest) — alpha-trimmed | PROVISIONAL (Replace w/ CC0 or original before Play Store) | No (vintage front panel) |
 | `tape_spool.png` | Real 6-tooth cassette reel hub cog cutout | User-curated photo (Pinterest) — circular alpha-cut | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes |
 | `deck_dark_metal.jpg` | Brushed dark gunmetal tape-deck faceplate texture | User-curated texture (Pinterest) | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes |
 | `deck_silver_metal.jpg` | Brushed silver aluminum tape-deck faceplate texture | User-curated texture (Pinterest) | PROVISIONAL (Replace w/ CC0 or original before Play Store) | Yes |
@@ -148,6 +149,8 @@ Every bundled audio, texture, SFX, and hardware visual asset in **Mixtape** must
 | `tv_remote_white.jpg` | White tactile media remote control | Remote option | Curated photo (Pinterest) | PROVISIONAL | Yes |
 | `tv_remote_black_cutout.png` | Transparent cutout of black TV remote | Interactive remote layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
 | `tv_remote_white_cutout.png` | Transparent cutout of white TV remote | Interactive remote layer | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `hdtv_chassis_cutout.png` | High-res 900x579 glossy black flat-screen HDTV frame with punched 16:9 screen aperture | Interactive HDTV cutout | Curated photo (Pinterest) — alpha-masked | PROVISIONAL | No |
+| `hdtv_remote_cutout.png` | High-res 296x1350 sleek black vertical HDTV remote cutout | Interactive remote layer | Curated photo (Pinterest) — alpha-masked | PROVISIONAL | Yes |
 
 ### Wave 3 — Music TV Channel (`assets/mediums/music_tv/`)
 
@@ -171,6 +174,7 @@ Every bundled audio, texture, SFX, and hardware visual asset in **Mixtape** must
 | `karaoke_cube_unit.jpg` | Tabletop compact karaoke party box | Party box base plate | Curated photo (Pinterest) | PROVISIONAL | Yes |
 | `echo_knob_plate.jpg` | Knurled aluminum audio mixer potentiometer dial | Knob texture plate | Curated photo (Pinterest) | PROVISIONAL | Yes |
 | `echo_rotary_knob.png` | Antialiased transparent cutout of rotary echo knob | Interactive rotary dial | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `karaoke_tv_cutout.png` | High-res 800x759 2000s silver DVD/VCR combo karaoke TV with punched screen aperture | Dedicated karaoke CD+G monitor | Curated photo (Pinterest) — alpha-masked | PROVISIONAL | No |
 
 
 ---

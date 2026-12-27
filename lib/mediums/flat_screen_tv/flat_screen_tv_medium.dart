@@ -194,13 +194,13 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
     );
   }
 
-  /// Authentic Glossy Black HDTV (`hdtv_chassis_cutout.png`, 600x423)
+  /// Authentic High-Res Glossy Black HDTV (`hdtv_chassis_cutout.png`, 900x579)
   /// with punched transparent 16:9 screen aperture layered OVER the live display canvas.
   Widget _buildAuthenticHdtv({required double maxWidth}) {
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: AspectRatio(
-        aspectRatio: 600.0 / 423.0,
+        aspectRatio: 900.0 / 579.0,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final w = constraints.maxWidth;
@@ -210,10 +210,10 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
               children: [
                 // Layer 1 (Back): Live 16:9 HDTV Screen sitting right behind the bezel cutout
                 Positioned(
-                  left: w * 0.058,
-                  top: h * 0.085,
-                  width: w * 0.884,
-                  height: h * 0.708,
+                  left: w * 0.014,
+                  top: h * 0.022,
+                  width: w * 0.972,
+                  height: h * 0.832,
                   child: Container(
                     color: const Color(0xFF04070C),
                     child: _isTvPowerOn
@@ -250,8 +250,8 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
 
                 // Layer 3: Subtle bottom-right standby/power LED on bezel
                 Positioned(
-                  right: w * 0.09,
-                  top: h * 0.805,
+                  right: w * 0.06,
+                  top: h * 0.862,
                   child: IgnorePointer(
                     child: Container(
                       width: 6,
@@ -484,13 +484,13 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
     );
   }
 
-  /// Authentic Minimalist Black Vertical HDTV Remote (`hdtv_remote_cutout.png`, 143x640)
+  /// Authentic High-Res Minimalist Black Vertical HDTV Remote (`hdtv_remote_cutout.png`, 296x1350)
   /// with direct interactive hitboxes aligned over its photographed buttons.
   Widget _buildAuthenticHdtvRemote({required double maxHeight}) {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: AspectRatio(
-        aspectRatio: 143.0 / 640.0,
+        aspectRatio: 296.0 / 1350.0,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final w = constraints.maxWidth;

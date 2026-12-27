@@ -29,6 +29,7 @@ class Y2kPlayerMedium extends MediumDefinition {
   static const DspProfile tinySpeakerProfile = DspProfile(
     id: 'y2k_tiny_speaker',
     name: 'Y2K Tiny Speaker',
+    lowCutHz: 320,
     biquadEnabled: true,
     biquadMode: BiquadMode.bandPass,
     biquadFrequencyHz: 1600,

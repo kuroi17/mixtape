@@ -26,7 +26,7 @@ class KaraokeSystemMedium extends MediumDefinition {
   static const String _micAsset =
       'assets/mediums/karaoke_system/mic_cutout_clean.png';
   static const String _monitorAsset =
-      'assets/mediums/crt_tv/crt_chassis_cutout.png';
+      'assets/mediums/karaoke_system/karaoke_tv_cutout.png';
   static const String _knobAsset =
       'assets/mediums/audio_amplifier/amp_volume_knob.png';
 
@@ -234,14 +234,14 @@ class _KaraokeStageState extends State<_KaraokeStage> {
     );
   }
 
-  /// Authentic 1990s CRT Karaoke Monitor (`crt_chassis_cutout.png`) running
-  /// classic blue/indigo CD+G synced `.lrc` lyrics right inside the glass tube.
+  /// Authentic 2000s Silver DVD/VCR Karaoke Combo TV (`karaoke_tv_cutout.png`, 800x759)
+  /// with punched screen aperture layered OVER the live CD+G synced `.lrc` lyrics display.
   Widget _buildKaraokeCrtMonitor() {
     final playback = widget.stage.playback;
     final track = playback.currentTrack;
 
     return AspectRatio(
-      aspectRatio: 494.0 / 463.0,
+      aspectRatio: 800.0 / 759.0,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final w = constraints.maxWidth;
@@ -249,132 +249,133 @@ class _KaraokeStageState extends State<_KaraokeStage> {
 
           return Stack(
             children: [
-              Positioned.fill(
-                child: RepaintBoundary(
-                  child: Image.asset(
-                    KaraokeSystemMedium._monitorAsset,
-                    fit: BoxFit.fill,
-                    cacheWidth: 700,
-                  ),
-                ),
-              ),
+              // Layer 1 (Back): Glowing Blue/Indigo CD+G Synced Lyrics Screen
               Positioned(
-                left: w * 0.082,
-                top: h * 0.082,
-                width: w * 0.838,
-                height: h * 0.662,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: GestureDetector(
-                    onTap: _togglePlayPause,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
+                left: w * 0.098,
+                top: h * 0.074,
+                width: w * 0.804,
+                height: h * 0.658,
+                child: GestureDetector(
+                  onTap: _togglePlayPause,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFF0A0A28), Color(0xFF14092E)],
                       ),
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0xFF0A0A28), Color(0xFF14092E)],
-                        ),
-                      ),
-                      child: ValueListenableBuilder<Duration>(
-                        valueListenable: widget.stage.positionListenable,
-                        builder: (context, pos, _) {
-                          final frame = LrcParser.resolveFrame(
-                            lines: _lrcLines,
-                            position: pos,
-                            isPlaying: playback.isPlaying,
-                            track: track,
-                          );
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    frame.hasRealLrc ? 'CD+G LRC' : 'KARAOKE',
-                                    style: TextStyle(
-                                      color: frame.hasRealLrc
-                                          ? const Color(0xFF56FF9A)
-                                          : const Color(0xFFD5A6FF),
-                                      fontSize: 8.5,
-                                      fontWeight: FontWeight.w800,
-                                      fontFamily: 'monospace',
-                                    ),
+                    ),
+                    child: ValueListenableBuilder<Duration>(
+                      valueListenable: widget.stage.positionListenable,
+                      builder: (context, pos, _) {
+                        final frame = LrcParser.resolveFrame(
+                          lines: _lrcLines,
+                          position: pos,
+                          isPlaying: playback.isPlaying,
+                          track: track,
+                        );
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  frame.hasRealLrc ? 'CD+G LRC' : 'KARAOKE',
+                                  style: TextStyle(
+                                    color: frame.hasRealLrc
+                                        ? const Color(0xFF56FF9A)
+                                        : const Color(0xFFD5A6FF),
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w800,
+                                    fontFamily: 'monospace',
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      track?.title ?? 'TAP MIC FOR SONG',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Color(0xFFC8BCE6),
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w700,
-                                        fontFamily: 'monospace',
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    'KEY ${_keyShiftSemitones >= 0 ? '+$_keyShiftSemitones' : '$_keyShiftSemitones'}',
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    track?.title ?? 'TAP MIC FOR SONG',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                      color: Color(0xFFFFD166),
-                                      fontSize: 8.5,
-                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFFC8BCE6),
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w700,
                                       fontFamily: 'monospace',
                                     ),
+                                  ),
+                                ),
+                                Text(
+                                  'KEY ${_keyShiftSemitones >= 0 ? '+$_keyShiftSemitones' : '$_keyShiftSemitones'}',
+                                  style: const TextStyle(
+                                    color: Color(0xFFFFD166),
+                                    fontSize: 8.5,
+                                    fontWeight: FontWeight.w800,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Spacer(),
+                            Text(
+                              frame.currentLine,
+                              textAlign: TextAlign.center,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFFFFE566),
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w900,
+                                height: 1.22,
+                                shadows: [
+                                  Shadow(
+                                    color: Color(0xFFB36BFF),
+                                    blurRadius: 8,
                                   ),
                                 ],
                               ),
-                              const Spacer(),
-                              Text(
-                                frame.currentLine,
-                                textAlign: TextAlign.center,
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFFFFE566),
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w900,
-                                  height: 1.22,
-                                  shadows: [
-                                    Shadow(
-                                      color: Color(0xFFB36BFF),
-                                      blurRadius: 8,
-                                    ),
-                                  ],
-                                ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              frame.nextLine,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF9E92C2),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
                               ),
-                              const SizedBox(height: 5),
-                              Text(
-                                frame.nextLine,
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFF9E92C2),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const Spacer(),
-                            ],
-                          );
-                        },
-                      ),
+                            ),
+                            const Spacer(),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
               ),
-              // Real monitor power button -> Play / Pause
+              // Layer 2 (Front): Authentic Punched Silver DVD/VCR Combo TV Cutout
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: RepaintBoundary(
+                    child: Image.asset(
+                      KaraokeSystemMedium._monitorAsset,
+                      fit: BoxFit.fill,
+                      cacheWidth: 760,
+                    ),
+                  ),
+                ),
+              ),
+              // Layer 3: Real Front Chin DVD/VCR Transport Buttons (Play/Pause)
               Positioned(
-                left: w * 0.58,
-                top: h * 0.86,
-                width: w * 0.14,
-                height: h * 0.12,
+                left: w * 0.16,
+                top: h * 0.89,
+                width: w * 0.34,
+                height: h * 0.08,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _togglePlayPause,

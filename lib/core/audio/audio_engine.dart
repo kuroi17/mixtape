@@ -613,23 +613,37 @@ class AudioEngine {
       f.biquadFilter.deactivate();
     }
 
-    // 2. 3-Band Parametric EQ (Bass 100 Hz, Mid 1000 Hz, Treble 8000 Hz)
-    if (profile.eqEnabled) {
+    // 2. 4-Band Parametric EQ (Sub-Cut 50 Hz, Bass 120 Hz, Mid 1000 Hz, Treble 7500 Hz)
+    if (profile.eqEnabled || profile.lowCutHz > 25.0) {
       final wasActive = f.parametricEqFilter.isActive;
       if (!wasActive) {
         f.parametricEqFilter.activate();
-        f.parametricEqFilter.numBands().value = 3;
-        f.parametricEqFilter.bandFreq(0).value = 100.0;
-        f.parametricEqFilter.bandFreq(1).value = 1000.0;
-        f.parametricEqFilter.bandFreq(2).value = 8000.0;
-        f.parametricEqFilter.bandQ(0).value = 1.0;
+        f.parametricEqFilter.numBands().value = 4;
+        f.parametricEqFilter.bandFreq(0).value = 50.0;
+        f.parametricEqFilter.bandFreq(1).value = 120.0;
+        f.parametricEqFilter.bandFreq(2).value = 1000.0;
+        f.parametricEqFilter.bandFreq(3).value = 7500.0;
+        f.parametricEqFilter.bandQ(0).value = 0.7;
         f.parametricEqFilter.bandQ(1).value = 1.0;
         f.parametricEqFilter.bandQ(2).value = 1.0;
+        f.parametricEqFilter.bandQ(3).value = 1.0;
       }
       f.parametricEqFilter.wet().value = 1.0;
-      f.parametricEqFilter.bandGain(0).value = profile.eqBassGain;
-      f.parametricEqFilter.bandGain(1).value = profile.eqMidGain;
-      f.parametricEqFilter.bandGain(2).value = profile.eqTrebleGain;
+      final subGain = profile.lowCutHz >= 200
+          ? 0.14
+          : (profile.lowCutHz >= 110
+                ? 0.28
+                : (profile.lowCutHz >= 50 ? 0.58 : 1.0));
+      f.parametricEqFilter.bandGain(0).value = subGain;
+      f.parametricEqFilter.bandGain(1).value = profile.eqEnabled
+          ? profile.eqBassGain
+          : 1.0;
+      f.parametricEqFilter.bandGain(2).value = profile.eqEnabled
+          ? profile.eqMidGain
+          : 1.0;
+      f.parametricEqFilter.bandGain(3).value = profile.eqEnabled
+          ? profile.eqTrebleGain
+          : 1.0;
     } else if (f.parametricEqFilter.isActive) {
       f.parametricEqFilter.deactivate();
     }
