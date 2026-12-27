@@ -409,6 +409,76 @@ class _ChromeIconButtonState extends State<ChromeIconButton> {
   }
 }
 
+/// Minimal frameless floating circular trigger used on Carousel & Stage corners
+/// (no heavy SaaS bar box or glossy borders).
+class FloatingIconTrigger extends StatefulWidget {
+  const FloatingIconTrigger({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.ledColor,
+    this.size = 36,
+  });
+
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final String? tooltip;
+  final Color? ledColor;
+  final double size;
+
+  @override
+  State<FloatingIconTrigger> createState() => _FloatingIconTriggerState();
+}
+
+class _FloatingIconTriggerState extends State<FloatingIconTrigger> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final btn = GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) {
+        setState(() => _pressed = false);
+        widget.onPressed?.call();
+      },
+      onTapCancel: () => setState(() => _pressed = false),
+      child: AnimatedScale(
+        duration: const Duration(milliseconds: 80),
+        scale: _pressed ? 0.90 : 1.0,
+        child: Container(
+          width: widget.size,
+          height: widget.size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.black.withValues(alpha: 0.42),
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(
+                widget.icon,
+                size: widget.size * 0.50,
+                color: AeroColors.inkPrimary.withValues(alpha: 0.92),
+              ),
+              if (widget.ledColor != null)
+                Positioned(
+                  right: 5,
+                  top: 5,
+                  child: AeroLedDot(color: widget.ledColor!, size: 6.5),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (widget.tooltip != null) {
+      return Tooltip(message: widget.tooltip!, child: btn);
+    }
+    return btn;
+  }
+}
+
 /// Tiny physical hardware LED indicator dot with subtle bloom.
 class AeroLedDot extends StatelessWidget {
   const AeroLedDot({super.key, required this.color, this.size = 8});

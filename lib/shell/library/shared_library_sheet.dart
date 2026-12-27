@@ -125,15 +125,18 @@ class _SharedLibrarySheetState extends ConsumerState<SharedLibrarySheet> {
 
     return FractionallySizedBox(
       heightFactor: 0.88,
-      child: AeroSurface(
-        borderRadius: 24,
-        padding: EdgeInsets.zero,
+      child: Container(
+        decoration: const BoxDecoration(
+          color: Color(0xF5131211),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          border: Border(top: BorderSide(color: AeroColors.aquaDeep, width: 2)),
+        ),
         child: Column(
           children: [
             const SizedBox(height: 10),
             Container(
-              width: 44,
-              height: 4,
+              width: 38,
+              height: 3.5,
               decoration: BoxDecoration(
                 color: AeroColors.borderOuter,
                 borderRadius: BorderRadius.circular(999),
@@ -143,13 +146,27 @@ class _SharedLibrarySheetState extends ConsumerState<SharedLibrarySheet> {
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
               child: Row(
                 children: [
-                  const Text(
-                    'Shared Library',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AeroColors.inkPrimary,
-                    ),
+                  const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'SIDE A // LIBRARY',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.8,
+                          color: AeroColors.aquaDeep,
+                        ),
+                      ),
+                      Text(
+                        'Local Archive',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          color: AeroColors.inkPrimary,
+                        ),
+                      ),
+                    ],
                   ),
                   const Spacer(),
                   ChromePillButton(

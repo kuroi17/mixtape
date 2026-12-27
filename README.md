@@ -85,8 +85,8 @@ flutter test
 
 ## Documentation & Governance
 
-- [PRD.md](PRD.md) — Product Requirements Document
-- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) — Phase 0 to Phase 10 Engineering Plan
+- [PRD.md](docs/PRD.md) — Product Requirements Document
+- [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) — Phase 0 to Phase 10 Engineering Plan
 - [ASSET_LICENSES.md](ASSET_LICENSES.md) — Provenance & Licenses for All Hardware Plates, Cutouts, SFX, and Demo Tracks
 - [PRIVACY_POLICY.md](PRIVACY_POLICY.md) — Offline-First Zero-Telemetry Privacy Policy
 - [CONTRIBUTING.md](CONTRIBUTING.md) — Contributor Guide & *"How to Build a New Medium"*

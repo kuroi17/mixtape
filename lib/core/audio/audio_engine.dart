@@ -129,9 +129,11 @@ class AudioEngine {
   SoundHandle? _activeTextureHandle;
 
   final Float32List _fftBinsBuffer = Float32List(32);
+  final List<double> _webStereoLr = [0.0, 0.0];
   int _lastMeterEmitMs = 0;
   bool _appForeground = true;
   StreamSubscription<AudioVisualizationData>? _vizSub;
+  Timer? _webMeterTimer;
   Timer? _positionTimer;
   int _loadGeneration = 0;
 
@@ -171,8 +173,10 @@ class AudioEngine {
   Future<void> init() async {
     if (_initialized) return;
     if (kIsWeb) {
-      // Web preview mode: native SoLoud C++ engine is skipped; UI & transport
-      // state remain interactive without crashing startup.
+      // Web Audio API 3-bus DSP engine (EQ, Biquad, Saturation, Echo, FFT, SFX).
+      _webAudio.init();
+      _initialized = true;
+      _webAudio.applyDsp(_dspState.effectiveProfile);
       _emitPlayback(_snapshot.copyWith(isInitialized: true, clearError: true));
       _emitDsp(_dspState);
       return;
@@ -264,6 +268,35 @@ class AudioEngine {
   }
 
   void _syncVisualizationState() {
+    if (kIsWeb) {
+      final shouldPoll =
+          _appForeground &&
+          _snapshot.isPlaying &&
+          (_meterNotifier.isObserved || _meterController.hasListener);
+      if (shouldPoll) {
+        _webMeterTimer ??= Timer.periodic(const Duration(milliseconds: 42), (_) {
+          if (!_webAudio.readSpectrum(_fftBinsBuffer, _webStereoLr)) return;
+          final snap = AudioMeterSnapshot(
+            fftBins: _fftBinsBuffer,
+            leftLevel: _webStereoLr[0],
+            rightLevel: _webStereoLr[1],
+          );
+          _meterNotifier.value = snap;
+          if (_meterController.hasListener) {
+            _meterController.add(snap);
+          }
+        });
+      } else {
+        _webMeterTimer?.cancel();
+        _webMeterTimer = null;
+        final zero = AudioMeterSnapshot.zero();
+        _meterNotifier.value = zero;
+        if (_meterController.hasListener) {
+          _meterController.add(zero);
+        }
+      }
+      return;
+    }
     final bus = _musicBus;
     if (!_initialized || bus == null) return;
     final shouldEnable =
@@ -287,6 +320,10 @@ class AudioEngine {
 
   /// Play a preloaded dry mechanical SFX on Bus 3 (bypasses music DSP).
   void playSfxAsset(String assetPath, double volume) {
+    if (kIsWeb) {
+      _webAudio.playSfx(assetPath, volume);
+      return;
+    }
     if (!_initialized || _sfxBus == null) return;
     final source = _sfxSources[assetPath];
     if (source == null) return;
@@ -348,6 +385,8 @@ class AudioEngine {
           );
         }
       }
+      _webAudio.applyDsp(_dspState.effectiveProfile);
+      _syncAmbientTexture(isPlaying: true);
       _startPositionTimer();
       _emitPlayback(_snapshot.copyWith(isPlaying: true, isCompleted: false));
       return;
@@ -554,6 +593,10 @@ class AudioEngine {
   }
 
   void _applyFiltersToMusicBus(DspProfile profile) {
+    if (kIsWeb) {
+      _webAudio.applyDsp(profile);
+      return;
+    }
     final bus = _musicBus;
     if (!_initialized || bus == null || !bus.isActive) return;
 
@@ -674,12 +717,20 @@ class AudioEngine {
   }
 
   void _syncAmbientTexture({required bool isPlaying}) {
-    if (!_initialized || _textureBus == null) return;
-
     final desiredTexture = _dspState.bypassEnabled
         ? AmbientTextureId.none
         : _dspState.profile.ambientTexture;
     final desiredVol = _dspState.effectiveAmbientVolume;
+
+    if (kIsWeb) {
+      _webAudio.syncAmbientTexture(
+        desiredTexture.assetPath,
+        desiredVol,
+        isPlaying,
+      );
+      return;
+    }
+    if (!_initialized || _textureBus == null) return;
 
     // Stop previous texture if switching to a different loop or turning off.
     if (desiredTexture != _playingTextureId || desiredVol <= 0.001) {
@@ -731,9 +782,12 @@ class AudioEngine {
           speed: _playbackSpeed,
           onEnded: () => unawaited(skipToNext(userInitiated: false)),
         );
+        _webAudio.applyDsp(_dspState.effectiveProfile);
+        _syncAmbientTexture(isPlaying: true);
         _startPositionTimer();
       } else {
         _webAudio.stop();
+        _syncAmbientTexture(isPlaying: false);
         _stopPositionTimer();
       }
       _emitPlayback(
@@ -925,6 +979,8 @@ class AudioEngine {
 
   Future<void> dispose() async {
     _stopPositionTimer();
+    _webMeterTimer?.cancel();
+    _webMeterTimer = null;
     await _vizSub?.cancel();
     await _disposeActiveTrack();
 

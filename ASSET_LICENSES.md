@@ -88,6 +88,7 @@ Every bundled audio, texture, SFX, and hardware visual asset in **Mixtape** must
 | `texture_dark_gunmetal_brushed.jpg` | Brushed dark metallic surface texture | Faceplate skin | Curated photo (Pinterest) | PROVISIONAL | Yes |
 | `texture_radial_spun_metal_cap.jpg` | Spun radial aluminum dial cap | Knob center texture | Curated photo (Pinterest) | PROVISIONAL | Yes |
 | `texture_satin_dark_aluminum.jpg` | Satin anodized chassis texture | Chassis bezel | Curated photo (Pinterest) | PROVISIONAL | Yes |
+| `car_remote_cutout.png` | Isolated unbranded wireless car stereo IR remote cutout (297x523 RGBA) | Interactive portrait car stereo remote | Curated photo (Pinterest) — alpha-masked | PROVISIONAL | Yes |
 
 ### Wave 2 — FM/AM Radio Boombox (`assets/mediums/radio_boombox/`)
 

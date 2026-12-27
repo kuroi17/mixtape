@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mixtape/app/providers/audio_providers.dart';
-import 'package:mixtape/app/providers/library_providers.dart';
 import 'package:mixtape/app/providers/settings_providers.dart';
 import 'package:mixtape/app/theme/aero_theme.dart';
 import 'package:mixtape/app/theme/aero_widgets.dart';
@@ -15,9 +14,9 @@ import 'package:mixtape/mediums/medium_stage_host.dart';
 import 'package:mixtape/shell/library/shared_library_sheet.dart';
 import 'package:mixtape/shell/settings/settings_screen.dart';
 
-/// Nocturnal Cassette Archive Hero Carousel — character-select style horizontal
-/// swipe deck picker where each of the 10 authentic Pinterest hardware cutouts
-/// takes center stage at 60fps while music stays live underneath.
+/// Pure float-only Hero Carousel — zero container boxes, zero redundant pills.
+/// Raw authentic Pinterest hardware cutouts float directly over the vintage
+/// cassette wall; swipe to browse and tap the centered hardware to enter.
 class MediumHubScreen extends ConsumerStatefulWidget {
   const MediumHubScreen({super.key});
 
@@ -88,11 +87,7 @@ class _MediumHubScreenState extends ConsumerState<MediumHubScreen> {
     final playback =
         ref.watch(playbackSnapshotProvider).asData?.value ??
         ref.read(audioEngineProvider).snapshot;
-    final library =
-        ref.watch(libraryStateProvider).asData?.value ??
-        ref.read(libraryControllerProvider).state;
 
-    final activeMedium = MediumRegistry.byId(settings.activeMediumId);
     final focusedMedium = MediumRegistry.all[_focusedIndex];
     final tactile = ref.read(sfxHapticsProvider);
     final handler = ref.read(audioHandlerProvider);
@@ -159,77 +154,30 @@ class _MediumHubScreenState extends ConsumerState<MediumHubScreen> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth >= 680;
-                final isCompactHeight = constraints.maxHeight < 520;
-                final viewportFraction = isWide ? 0.42 : 0.74;
+                final isCompactHeight = constraints.maxHeight < 480;
+                final viewportFraction = isWide ? 0.44 : 0.76;
                 final controller = _ensureController(viewportFraction);
 
                 return Column(
                   children: [
-                    // Minimal nocturnal masthead bar
+                    // Minimal floating top-right utility triggers only (zero box bar)
                     Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        isCompactHeight ? 8 : 14,
-                        16,
-                        isCompactHeight ? 4 : 8,
-                      ),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                       child: Row(
                         children: [
-                          AeroSurface(
-                            borderRadius: 999,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                AeroLedDot(
-                                  color: playback.isPlaying
-                                      ? AeroColors.ledGreen
-                                      : AeroColors.ledAmber,
-                                  size: 7.5,
-                                ),
-                                const SizedBox(width: 8),
-                                const Text(
-                                  'MIXTAPE',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 2.0,
-                                    color: AeroColors.inkPrimary,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  '${(_focusedIndex + 1).toString().padLeft(2, '0')} / '
-                                  '${MediumRegistry.all.length.toString().padLeft(2, '0')}',
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: AeroColors.aquaDeep,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
                           const Spacer(),
-                          ChromePillButton(
-                            compact: true,
-                            icon: Icons.library_music,
-                            label: isWide
-                                ? 'Library (${library.tracks.length})'
-                                : 'Library',
+                          FloatingIconTrigger(
+                            icon: Icons.library_music_rounded,
+                            tooltip: 'Library & Playlists',
                             onPressed: () {
                               tactile.trigger(TactileEvent.click);
                               unawaited(SharedLibrarySheet.show(context));
                             },
                           ),
                           const SizedBox(width: 8),
-                          ChromeIconButton(
-                            size: 38,
-                            tooltip: 'Settings & Local Folders',
-                            icon: Icons.settings,
+                          FloatingIconTrigger(
+                            icon: Icons.settings_rounded,
+                            tooltip: 'Settings',
                             onPressed: () {
                               tactile.trigger(TactileEvent.click);
                               unawaited(
@@ -245,21 +193,7 @@ class _MediumHubScreenState extends ConsumerState<MediumHubScreen> {
                       ),
                     ),
 
-                    if (!isCompactHeight)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 4),
-                        child: Text(
-                          'SWIPE TO SELECT YOUR HARDWARE DECK',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.8,
-                            color: AeroColors.inkSecondary,
-                          ),
-                        ),
-                      ),
-
-                    // Hero 3-card character-select carousel
+                    // Pure floating 3-card hardware cutout carousel
                     Expanded(
                       child: PageView.builder(
                         controller: controller,
@@ -273,9 +207,9 @@ class _MediumHubScreenState extends ConsumerState<MediumHubScreen> {
                         },
                         itemBuilder: (context, index) {
                           final medium = MediumRegistry.all[index];
-                          final isActiveDeck = medium.id == activeMedium.id;
-                          final isPlayingOnThis =
-                              isActiveDeck && playback.isPlaying;
+                          final cutout = MediumRegistry.heroCutoutAsset(
+                            medium.id,
+                          );
 
                           return AnimatedBuilder(
                             animation: controller,
@@ -288,44 +222,68 @@ class _MediumHubScreenState extends ConsumerState<MediumHubScreen> {
                                 0.0,
                                 1.5,
                               );
-                              final scale = (1.0 - distance * 0.14).clamp(
-                                0.82,
+                              final scale = (1.0 - distance * 0.22).clamp(
+                                0.72,
                                 1.0,
                               );
-                              final opacity = (1.0 - distance * 0.45).clamp(
-                                0.48,
+                              final opacity = (1.0 - distance * 0.52).clamp(
+                                0.42,
                                 1.0,
                               );
-                              final yOffset = distance * 14.0;
 
-                              return Transform.translate(
-                                offset: Offset(0, yOffset),
-                                child: Transform.scale(
-                                  scale: scale,
-                                  child: Opacity(opacity: opacity, child: child),
-                                ),
+                              return Transform.scale(
+                                scale: scale,
+                                child: Opacity(opacity: opacity, child: child),
                               );
                             },
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: isCompactHeight ? 6 : 12,
-                              ),
-                              child: RepaintBoundary(
-                                child: _CarouselDeckCard(
-                                  index: index,
-                                  medium: medium,
-                                  focused: index == _focusedIndex,
-                                  isActiveDeck: isActiveDeck,
-                                  isPlayingOnThis: isPlayingOnThis,
-                                  compact: isCompactHeight,
-                                  onTap: () {
-                                    if (index == _focusedIndex) {
-                                      unawaited(_openMedium(medium));
-                                    } else {
-                                      _animateToIndex(index);
-                                    }
-                                  },
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.translucent,
+                              onTap: () {
+                                if (index == _focusedIndex) {
+                                  unawaited(_openMedium(medium));
+                                } else {
+                                  _animateToIndex(index);
+                                }
+                              },
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: isCompactHeight ? 8 : 22,
+                                ),
+                                child: RepaintBoundary(
+                                  child: Center(
+                                    child: Stack(
+                                      alignment: Alignment.center,
+                                      children: [
+                                        // Subtle grounded shadow directly behind cutout
+                                        Positioned(
+                                          bottom: 8,
+                                          child: Container(
+                                            width: isWide ? 220 : 180,
+                                            height: 28,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.rectangle,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: Colors.black
+                                                      .withValues(alpha: 0.75),
+                                                  blurRadius: 34,
+                                                  spreadRadius: 8,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        Image.asset(
+                                          cutout,
+                                          fit: BoxFit.contain,
+                                          filterQuality: FilterQuality.medium,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -334,341 +292,92 @@ class _MediumHubScreenState extends ConsumerState<MediumHubScreen> {
                       ),
                     ),
 
-                    // Compact 10-deck progress indicator + Primary Enter Deck CTA
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        isCompactHeight ? 2 : 6,
-                        16,
-                        isCompactHeight ? 6 : 10,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              for (
-                                var i = 0;
-                                i < MediumRegistry.all.length;
-                                i++
-                              )
-                                GestureDetector(
-                                  onTap: () => _animateToIndex(i),
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 180),
-                                    margin: const EdgeInsets.symmetric(
-                                      horizontal: 3,
-                                    ),
-                                    width: i == _focusedIndex ? 22 : 7,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(999),
-                                      color: i == _focusedIndex
-                                          ? AeroColors.aquaDeep
-                                          : AeroColors.borderOuter,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          SizedBox(height: isCompactHeight ? 8 : 12),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              GlossyPillButton(
-                                compact: isCompactHeight,
-                                icon: Icons.play_arrow_rounded,
-                                label: 'Play on ${focusedMedium.name}',
-                                onPressed: () => _openMedium(focusedMedium),
-                              ),
-                              const SizedBox(width: 8),
-                              ChromePillButton(
-                                compact: true,
-                                label: settings.dspBypassEnabled
-                                    ? 'Clean'
-                                    : 'DSP',
-                                selected: !settings.dspBypassEnabled,
-                                ledColor: settings.dspBypassEnabled
-                                    ? AeroColors.ledOff
-                                    : AeroColors.ledGreen,
-                                onPressed: () {
-                                  tactile.trigger(TactileEvent.click);
-                                  unawaited(
-                                    ref
-                                        .read(appSettingsControllerProvider)
-                                        .setDspBypass(
-                                          !settings.dspBypassEnabled,
-                                        ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Slim persistent Now-Playing mini-bar (audio stays live!)
-                    if (playback.currentTrack != null)
-                      Padding(
+                    // Clean floating title + sound tag directly over cassette wall
+                    GestureDetector(
+                      onTap: () => unawaited(_openMedium(focusedMedium)),
+                      child: Padding(
                         padding: EdgeInsets.fromLTRB(
-                          16,
+                          24,
                           0,
-                          16,
-                          isCompactHeight ? 8 : 14,
+                          24,
+                          isCompactHeight ? 12 : 26,
                         ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 560),
-                          child: InsetWell(
-                            darkLcd: true,
-                            borderRadius: 14,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              focusedMedium.name,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: isCompactHeight ? 20 : 25,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.4,
+                                color: AeroColors.inkPrimary,
+                                shadows: const [
+                                  Shadow(
+                                    color: Colors.black,
+                                    blurRadius: 16,
+                                    offset: Offset(0, 3),
+                                  ),
+                                ],
+                              ),
                             ),
-                            child: Row(
+                            const SizedBox(height: 4),
+                            Text(
+                              focusedMedium.audioCharacterLabel,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: AeroColors.inkSecondary,
+                                shadows: [
+                                  Shadow(color: Colors.black, blurRadius: 12),
+                                ],
+                              ),
+                            ),
+                            SizedBox(height: isCompactHeight ? 10 : 16),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                GestureDetector(
-                                  onTap: () => _openMedium(activeMedium),
-                                  child: Container(
-                                    width: 34,
-                                    height: 34,
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF1A1E26),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: AeroColors.borderOuter,
+                                for (
+                                  var i = 0;
+                                  i < MediumRegistry.all.length;
+                                  i++
+                                )
+                                  GestureDetector(
+                                    onTap: () => _animateToIndex(i),
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 180,
+                                      ),
+                                      margin: const EdgeInsets.symmetric(
+                                        horizontal: 3,
+                                      ),
+                                      width: i == _focusedIndex ? 18 : 5,
+                                      height: 5,
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                        color: i == _focusedIndex
+                                            ? AeroColors.aquaDeep
+                                            : Colors.white.withValues(
+                                                alpha: 0.28,
+                                              ),
                                       ),
                                     ),
-                                    child: Image.asset(
-                                      MediumRegistry.heroCutoutAsset(
-                                        activeMedium.id,
-                                      ),
-                                      fit: BoxFit.contain,
-                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: GestureDetector(
-                                    onTap: () => _openMedium(activeMedium),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          playback.currentTrack!.title,
-                                          style: const TextStyle(
-                                            color: AeroColors.inkPrimary,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 12.5,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        Text(
-                                          '${activeMedium.name} · '
-                                          '${settings.dspBypassEnabled ? 'Clean' : 'DSP Live'}',
-                                          style: const TextStyle(
-                                            color: AeroColors.lcdCyan,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  color: AeroColors.inkPrimary,
-                                  onPressed: () {
-                                    tactile.trigger(TactileEvent.heavySwitch);
-                                    if (playback.isPlaying) {
-                                      unawaited(handler.pause());
-                                    } else {
-                                      unawaited(handler.play());
-                                    }
-                                  },
-                                  icon: Icon(
-                                    playback.isPlaying
-                                        ? Icons.pause_circle_filled
-                                        : Icons.play_circle_filled,
-                                    size: 28,
-                                    color: AeroColors.aquaDeep,
-                                  ),
-                                ),
                               ],
                             ),
-                          ),
+                          ],
                         ),
                       ),
+                    ),
                   ],
                 );
               },
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CarouselDeckCard extends StatelessWidget {
-  const _CarouselDeckCard({
-    required this.index,
-    required this.medium,
-    required this.focused,
-    required this.isActiveDeck,
-    required this.isPlayingOnThis,
-    required this.compact,
-    required this.onTap,
-  });
-
-  final int index;
-  final MediumDefinition medium;
-  final bool focused;
-  final bool isActiveDeck;
-  final bool isPlayingOnThis;
-  final bool compact;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final catalogNo = (index + 1).toString().padLeft(2, '0');
-    final cutoutAsset = MediumRegistry.heroCutoutAsset(medium.id);
-
-    return GestureDetector(
-      onTap: onTap,
-      child: AeroSurface(
-        borderRadius: 24,
-        highlight: focused,
-        padding: EdgeInsets.all(compact ? 12 : 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Top catalog tag & hardware status LED
-            Row(
-              children: [
-                InsetWell(
-                  borderRadius: 999,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 3,
-                  ),
-                  child: Text(
-                    'DECK $catalogNo · ${medium.eraLabel.toUpperCase()}',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.9,
-                      color: AeroColors.inkSecondary,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                if (isActiveDeck) ...[
-                  Text(
-                    isPlayingOnThis ? 'ON AIR' : 'ACTIVE',
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.0,
-                      color: isPlayingOnThis
-                          ? AeroColors.ledGreen
-                          : AeroColors.aquaDeep,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                AeroLedDot(
-                  color: isPlayingOnThis
-                      ? AeroColors.ledGreen
-                      : isActiveDeck
-                      ? AeroColors.ledAmber
-                      : AeroColors.ledOff,
-                  size: 8,
-                ),
-              ],
-            ),
-
-            // Authentic Pinterest photographic hardware cutout showcase
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 8 : 10,
-                  vertical: compact ? 8 : 14,
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // Subtle warm stage spotlight halo (cheap radial gradient)
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            radius: 0.65,
-                            colors: [
-                              medium.accentColor.withValues(
-                                alpha: focused ? 0.22 : 0.08,
-                              ),
-                              Colors.transparent,
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Image.asset(
-                      cutoutAsset,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.medium,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Bottom archival faceplate label
-            Container(
-              padding: EdgeInsets.only(top: compact ? 8 : 12),
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: AeroColors.borderSoft)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    medium.name,
-                    style: TextStyle(
-                      fontSize: compact ? 16 : 20,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.3,
-                      color: AeroColors.inkPrimary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    medium.audioCharacterLabel,
-                    style: TextStyle(
-                      fontSize: compact ? 11.5 : 12.5,
-                      color: AeroColors.inkSecondary,
-                      height: 1.3,
-                    ),
-                    maxLines: compact ? 1 : 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );

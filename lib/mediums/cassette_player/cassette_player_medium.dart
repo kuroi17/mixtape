@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
+import 'package:mixtape/mediums/shared/hardware_knob.dart';
 import 'package:mixtape/mediums/shared/track_artwork.dart';
 
 /// Wave 1 Medium 3: Cassette Deck (1980s–1990s).
@@ -27,6 +28,8 @@ class CassettePlayerMedium extends MediumDefinition {
       'assets/mediums/cassette_player/deck_dark_metal.jpg';
   static const String _silverMetalAsset =
       'assets/mediums/cassette_player/deck_silver_metal.jpg';
+  static const String _volKnobAsset =
+      'assets/mediums/audio_amplifier/amp_volume_knob.png';
 
   static const DspProfile chromeTapeProfile = DspProfile(
     id: 'cassette_chrome_type2',
@@ -112,6 +115,8 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
   bool _chromeType2 = false;
   int _scrubDirection = 0; // -1 = REW, 0 = none, +1 = FF
   Timer? _scrubTimer;
+  DateTime? _scrubPressStart;
+  bool _scrubDidSeek = false;
 
   @override
   void initState() {
@@ -162,10 +167,13 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
 
   void _startScrub(int direction) {
     _scrubTimer?.cancel();
+    _scrubPressStart = DateTime.now();
+    _scrubDidSeek = false;
     widget.stage.tactile.trigger(TactileEvent.cassetteClunk);
     setState(() => _scrubDirection = direction);
 
     void stepSeek() {
+      _scrubDidSeek = true;
       final playback = widget.stage.playback;
       final totalMs = playback.duration.inMilliseconds;
       if (totalMs <= 0) return;
@@ -177,18 +185,31 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
       unawaited(widget.stage.audioHandler.seek(Duration(milliseconds: nextMs)));
     }
 
-    stepSeek();
     _scrubTimer = Timer.periodic(
-      const Duration(milliseconds: 185),
+      const Duration(milliseconds: 220),
       (_) => stepSeek(),
     );
   }
 
   void _stopScrub() {
     if (_scrubDirection == 0) return;
+    final dir = _scrubDirection;
+    final elapsedMs = _scrubPressStart == null
+        ? 999
+        : DateTime.now().difference(_scrubPressStart!).inMilliseconds;
     _scrubTimer?.cancel();
-    widget.stage.tactile.trigger(TactileEvent.click);
     setState(() => _scrubDirection = 0);
+
+    // Quick tap on REW / FF skips track; hold whir-scrubs tape!
+    if (!_scrubDidSeek && elapsedMs < 240) {
+      if (dir < 0) {
+        unawaited(widget.stage.audioHandler.skipToPrevious());
+      } else {
+        unawaited(widget.stage.audioHandler.skipToNext());
+      }
+    } else {
+      widget.stage.tactile.trigger(TactileEvent.click);
+    }
   }
 
   void _pressPlay() {
@@ -845,31 +866,16 @@ class _CassettePeakStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final playing = stage.playback.isPlaying;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFF101419),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white24),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            icon: const Icon(
-              Icons.skip_previous,
-              size: 18,
-              color: Color(0xFFDCE4EE),
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: const Color(0xFF101419),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white24),
             ),
-            onPressed: () {
-              stage.tactile.trigger(TactileEvent.click);
-              unawaited(stage.audioHandler.skipToPrevious());
-            },
-          ),
-          const SizedBox(width: 6),
-          Expanded(
             child: RepaintBoundary(
               child: ValueListenableBuilder(
                 valueListenable: stage.meterListenable,
@@ -880,7 +886,7 @@ class _CassettePeakStrip extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _LedMeterRow(label: 'L', level: left),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 5),
                       _LedMeterRow(label: 'R', level: right),
                     ],
                   );
@@ -888,23 +894,22 @@ class _CassettePeakStrip extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 6),
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-            icon: const Icon(
-              Icons.skip_next,
-              size: 18,
-              color: Color(0xFFDCE4EE),
-            ),
-            onPressed: () {
-              stage.tactile.trigger(TactileEvent.click);
-              unawaited(stage.audioHandler.skipToNext());
-            },
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 12),
+        HardwareRotaryKnob(
+          assetPath: CassettePlayerMedium._volKnobAsset,
+          value: stage.playback.volume,
+          size: 46,
+          label: 'OUTPUT',
+          labelColor: silverDeck
+              ? const Color(0xFF28303A)
+              : const Color(0xFFD6CEC2),
+          onChanged: (v) {
+            stage.tactile.trigger(TactileEvent.wheelTick);
+            stage.audioEngine.setVolume(v);
+          },
+        ),
+      ],
     );
   }
 }

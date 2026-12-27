@@ -4,16 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
+import 'package:mixtape/mediums/shared/hardware_knob.dart';
 import 'package:mixtape/mediums/shared/track_artwork.dart';
 
 /// Wave 3 Medium 9: 24/7 Music Television Broadcast Channel.
 ///
-/// Built via true paper layering on authentic Pinterest cutouts:
-/// - `pvm_monitor_cutout.png` (authentic studio broadcast PVM monitor cutout)
-/// - `smpte_color_bars.jpg` (authentic SMPTE broadcast color bar test pattern)
-/// - Live ON-AIR red tally lamp overlaid on the real monitor tally glass
-/// - Live broadcast lower-third chyron + scoped 24-band spectrum inside the 4:3 tube
-/// - Interactive hitboxes mapped onto the real PVM front buttons & power key
+/// Pure floating authentic studio broadcast monitor (`pvm_monitor_cutout.png`)
+/// with ZERO external Flutter control boxes:
+/// - Glowing red ON-AIR tally lamp overlaid on the real top tally glass
+/// - Live 4:3 broadcast picture tube with lower-third chyron, 24-band live
+///   spectrum, SMPTE color bars, tap-to-play/pause, and horizontal channel swipe
+/// - Every real front-bezel control wired directly on the PVM chin:
+///   left studio keys (`CH -`, `CH +`, `BARS`, `LIB`), rotating `CHROMA` &
+///   `VOLUME` rotary pots (`HardwareRotaryKnob`), and right square `POWER` key
 class MusicTvMedium extends MediumDefinition {
   const MusicTvMedium();
 
@@ -21,6 +24,8 @@ class MusicTvMedium extends MediumDefinition {
       'assets/mediums/music_tv/pvm_monitor_cutout.png';
   static const String _smpteBarsAsset =
       'assets/mediums/music_tv/smpte_color_bars.jpg';
+  static const String _knobAsset =
+      'assets/mediums/car_stereo/knob_car_dial.png';
 
   @override
   String get id => 'music_tv';
@@ -85,6 +90,7 @@ class _MusicTvStageState extends State<_MusicTvStage> {
   int _channelIndex = 0;
   bool _showColorBars = false;
   bool _channelStaticActive = false;
+  double _broadcastPunch = 0.55;
   Timer? _staticBurstTimer;
 
   void _switchChannel(int delta) {
@@ -104,7 +110,7 @@ class _MusicTvStageState extends State<_MusicTvStage> {
       ),
     );
 
-    _staticBurstTimer = Timer(const Duration(milliseconds: 360), () {
+    _staticBurstTimer = Timer(const Duration(milliseconds: 340), () {
       _staticBurstTimer = null;
       if (mounted) {
         setState(() => _channelStaticActive = false);
@@ -122,6 +128,23 @@ class _MusicTvStageState extends State<_MusicTvStage> {
     } else {
       unawaited(widget.stage.audioHandler.skipToPrevious());
     }
+  }
+
+  void _setBroadcastPunch(double value) {
+    final next = value.clamp(0.0, 1.0);
+    setState(() => _broadcastPunch = next);
+    widget.stage.tactile.trigger(TactileEvent.wheelTick);
+    final profile = widget.stage.dsp.profile;
+    widget.stage.audioEngine.applyDspProfile(
+      profile.copyWith(
+        eqEnabled: true,
+        eqBassGain: 1.0 + next * 0.45,
+        eqTrebleGain: 1.0 + next * 0.45,
+        saturationEnabled: next > 0.15,
+        saturationAmount: 0.12 + next * 0.22,
+        saturationWet: 0.18 + next * 0.26,
+      ),
+    );
   }
 
   void _toggleColorBars() {
@@ -155,49 +178,22 @@ class _MusicTvStageState extends State<_MusicTvStage> {
 
   @override
   Widget build(BuildContext context) {
-    return widget.isLandscape ? _buildLandscape() : _buildPortrait();
-  }
-
-  Widget _buildLandscape() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Expanded(
-            flex: 6,
-            child: Center(child: _buildAuthenticPvmMonitor()),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            flex: 4,
-            child: _buildBroadcastControlPanel(compact: true),
-          ),
-        ],
+      padding: EdgeInsets.fromLTRB(
+        widget.isLandscape ? 16 : 10,
+        6,
+        widget.isLandscape ? 16 : 10,
+        widget.isLandscape ? 10 : 14,
       ),
-    );
-  }
-
-  Widget _buildPortrait() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-      child: Column(
-        children: [
-          Expanded(
-            flex: 7,
-            child: Center(child: _buildAuthenticPvmMonitor()),
-          ),
-          const SizedBox(height: 10),
-          _buildBroadcastControlPanel(compact: false),
-        ],
-      ),
+      child: Center(child: _buildAuthenticPvmMonitor()),
     );
   }
 
   /// Authentic Studio Broadcast PVM Monitor (`pvm_monitor_cutout.png`, 695x758)
-  /// with live glowing tally light, embedded 4:3 broadcast picture, and real front buttons.
+  /// with glowing tally lamp, live 4:3 tube, rotating PVM pots, and real bezel keys.
   Widget _buildAuthenticPvmMonitor() {
-    final isPlaying = widget.stage.playback.isPlaying;
+    final playback = widget.stage.playback;
+    final isPlaying = playback.isPlaying;
 
     return AspectRatio(
       aspectRatio: 695.0 / 758.0,
@@ -205,6 +201,7 @@ class _MusicTvStageState extends State<_MusicTvStage> {
         builder: (context, constraints) {
           final w = constraints.maxWidth;
           final h = constraints.maxHeight;
+          final knobDia = w * 0.068;
 
           return Stack(
             children: [
@@ -226,22 +223,24 @@ class _MusicTvStageState extends State<_MusicTvStage> {
                   top: h * 0.174,
                   width: w * 0.098,
                   height: h * 0.062,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFF2E4C).withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(2),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0xFFFF2E4C),
-                          blurRadius: 12,
-                          spreadRadius: 1,
-                        ),
-                      ],
+                  child: IgnorePointer(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF2E4C).withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(2),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0xFFFF2E4C),
+                            blurRadius: 14,
+                            spreadRadius: 1.5,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
 
-              // Layer 3: Live 4:3 Broadcast Tube mounted cleanly inside the PVM glass bezel
+              // Layer 3: Live 4:3 Broadcast Tube (tap = Play/Pause, swipe = Change Channel)
               Positioned(
                 left: w * 0.138,
                 top: h * 0.278,
@@ -249,36 +248,113 @@ class _MusicTvStageState extends State<_MusicTvStage> {
                 height: h * 0.478,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: _buildBroadcastScreen(),
+                  child: GestureDetector(
+                    onTap: _togglePlayPause,
+                    onHorizontalDragEnd: (d) {
+                      final vx = d.primaryVelocity ?? 0.0;
+                      if (vx < -140) {
+                        _switchChannel(1);
+                      } else if (vx > 140) {
+                        _switchChannel(-1);
+                      }
+                    },
+                    child: _buildBroadcastScreen(),
+                  ),
                 ),
               ),
 
-              // Layer 4: Direct Hitboxes over Real Bottom PVM Buttons & Power Switch
-              // Left 6 studio keys -> toggle SMPTE color bars
+              // Layer 4: Left 6 Studio Push-Keys on real PVM bezel
+              // Top row: CH- | CH+ | SMPTE BARS
               Positioned(
-                left: w * 0.08,
-                top: h * 0.85,
-                width: w * 0.18,
-                height: h * 0.11,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _toggleColorBars,
+                left: w * 0.085,
+                top: h * 0.875,
+                width: w * 0.155,
+                height: h * 0.042,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _pvmKey(onTap: () => _switchChannel(-1)),
+                    ),
+                    Expanded(
+                      child: _pvmKey(onTap: () => _switchChannel(1)),
+                    ),
+                    Expanded(
+                      child: _pvmKey(
+                        active: _showColorBars,
+                        onTap: _toggleColorBars,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              // Bottom-right square POWER key -> Play / Pause
+              // Bottom row: Open Library
               Positioned(
-                left: w * 0.82,
-                top: h * 0.85,
-                width: w * 0.12,
-                height: h * 0.11,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _togglePlayPause,
+                left: w * 0.085,
+                top: h * 0.922,
+                width: w * 0.155,
+                height: h * 0.042,
+                child: _pvmKey(
+                  onTap: () {
+                    widget.stage.tactile.trigger(TactileEvent.click);
+                    widget.stage.openLibrary();
+                  },
                 ),
+              ),
+
+              // Layer 5: Real Rotating CHROMA (Broadcast Punch) & VOLUME Knobs on PVM bezel
+              Positioned(
+                left: w * 0.550 - knobDia / 2,
+                top: h * 0.918 - knobDia / 2,
+                child: HardwareRotaryKnob(
+                  assetPath: MusicTvMedium._knobAsset,
+                  value: _broadcastPunch,
+                  size: knobDia,
+                  indicatorColor: const Color(0xFFFF5C8A),
+                  onChanged: _setBroadcastPunch,
+                ),
+              ),
+              Positioned(
+                left: w * 0.758 - knobDia / 2,
+                top: h * 0.918 - knobDia / 2,
+                child: HardwareRotaryKnob(
+                  assetPath: MusicTvMedium._knobAsset,
+                  value: playback.volume,
+                  size: knobDia,
+                  indicatorColor: const Color(0xFFFFFFFF),
+                  onTap: _togglePlayPause,
+                  onChanged: (v) {
+                    widget.stage.audioEngine.setVolume(v);
+                    widget.stage.tactile.trigger(TactileEvent.wheelTick);
+                  },
+                ),
+              ),
+
+              // Layer 6: Bottom-right square POWER key -> Play / Pause + ON AIR
+              Positioned(
+                left: w * 0.845,
+                top: h * 0.885,
+                width: w * 0.075,
+                height: h * 0.075,
+                child: _pvmKey(active: isPlaying, onTap: _togglePlayPause),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _pvmKey({required VoidCallback onTap, bool active = false}) {
+    return Material(
+      color: active
+          ? const Color(0xFFFF5C8A).withValues(alpha: 0.28)
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(3),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(3),
+        splashColor: const Color(0xFFFF5C8A).withValues(alpha: 0.35),
+        highlightColor: Colors.white.withValues(alpha: 0.16),
       ),
     );
   }
@@ -349,7 +425,7 @@ class _MusicTvStageState extends State<_MusicTvStage> {
               colors: [
                 Colors.black.withValues(alpha: 0.42),
                 Colors.transparent,
-                Colors.black.withValues(alpha: 0.84),
+                Colors.black.withValues(alpha: 0.86),
               ],
             ),
           ),
@@ -370,6 +446,25 @@ class _MusicTvStageState extends State<_MusicTvStage> {
           ),
         ),
 
+        // Top-left Live ON-AIR / VOL badge
+        Positioned(
+          top: 8,
+          left: 8,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            color: Colors.black.withValues(alpha: 0.65),
+            child: Text(
+              '${isPlaying ? '● ON AIR' : '❚❚ STANDBY'} · VOL ${(playback.volume * 100).round()}',
+              style: TextStyle(
+                color: isPlaying ? const Color(0xFFFF5C8A) : Colors.white60,
+                fontSize: 8.5,
+                fontWeight: FontWeight.w800,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ),
+        ),
+
         // Top-right Broadcast Channel Bug
         Positioned(
           top: 8,
@@ -377,7 +472,7 @@ class _MusicTvStageState extends State<_MusicTvStage> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: const Color(0xFFFF5C8A).withValues(alpha: 0.88),
+              color: const Color(0xFFFF5C8A).withValues(alpha: 0.90),
               borderRadius: BorderRadius.circular(3),
             ),
             child: Text(
@@ -400,7 +495,7 @@ class _MusicTvStageState extends State<_MusicTvStage> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.78),
+              color: Colors.black.withValues(alpha: 0.80),
               border: const Border(
                 left: BorderSide(color: Color(0xFFFF5C8A), width: 3),
               ),
@@ -435,90 +530,6 @@ class _MusicTvStageState extends State<_MusicTvStage> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildBroadcastControlPanel({required bool compact}) {
-    final isPlaying = widget.stage.playback.isPlaying;
-    return Container(
-      padding: EdgeInsets.all(compact ? 12 : 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF151821),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF2D3342)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.live_tv, size: 16, color: Color(0xFFFF5C8A)),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  _channels[_channelIndex],
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-              ),
-              GestureDetector(
-                onTap: _toggleColorBars,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _showColorBars
-                        ? const Color(0xFFFF5C8A)
-                        : const Color(0xFF252A36),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    _showColorBars ? 'BARS ON' : 'SMPTE BARS',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.skip_previous, color: Colors.white70),
-                onPressed: () => _switchChannel(-1),
-              ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF5C8A),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                onPressed: _togglePlayPause,
-                icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
-                label: Text(isPlaying ? 'ON AIR' : 'PLAY'),
-              ),
-              IconButton(
-                icon: const Icon(Icons.skip_next, color: Colors.white70),
-                onPressed: () => _switchChannel(1),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

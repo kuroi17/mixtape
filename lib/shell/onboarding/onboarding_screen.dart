@@ -9,9 +9,7 @@ import 'package:mixtape/app/theme/aero_widgets.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_registry.dart';
 
-/// First-launch Welcome screen over the authentic vintage scattered cassette
-/// wall. Single-screen, zero-fluff setup that hands users straight into the
-/// Hero Carousel to pick their first physical audio deck.
+/// Minimal float-only first-launch library setup (zero card container boxes).
 class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
@@ -41,10 +39,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         _working = false;
         _permanentlyDenied = outcome.permanentlyDenied;
         _statusMessage = outcome.permanentlyDenied
-            ? 'Audio permission is permanently denied. Open Android settings '
-                  'or start immediately with bundled demo tracks.'
-            : 'Audio permission declined. You can still start with demo '
-                  'tracks or import files manually later.';
+            ? 'Permission permanently denied. Open Android settings or start with demo tracks.'
+            : 'Permission declined. You can start with demo tracks or import files anytime.';
       });
       return;
     }
@@ -66,136 +62,109 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
+                constraints: const BoxConstraints(maxWidth: 400),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Authentic Pinterest hardware hero centerpiece
                     SizedBox(
-                      height: 148,
+                      height: 156,
                       child: Image.asset(
-                        MediumRegistry.heroCutoutAsset('cassette_player'),
+                        MediumRegistry.heroCutoutAsset('vinyl_player'),
                         fit: BoxFit.contain,
                         filterQuality: FilterQuality.medium,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    AeroSurface(
-                      borderRadius: 22,
-                      padding: const EdgeInsets.all(22),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    const SizedBox(height: 24),
+                    const Text(
+                      'Load your music.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.5,
+                        color: AeroColors.inkPrimary,
+                        shadows: [Shadow(color: Colors.black, blurRadius: 14)],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '100% offline. Scan local audio files or jump straight in with bundled demo tracks.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.45,
+                        color: AeroColors.inkSecondary,
+                        shadows: [Shadow(color: Colors.black, blurRadius: 10)],
+                      ),
+                    ),
+                    if (_statusMessage != null) ...[
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Row(
-                            children: [
-                              const AeroLedDot(color: AeroColors.ledAmber),
-                              const SizedBox(width: 8),
-                              const Text(
-                                'MIXTAPE',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 2.6,
-                                  fontSize: 13,
-                                  color: AeroColors.inkPrimary,
+                          if (_working)
+                            const Padding(
+                              padding: EdgeInsets.only(right: 10),
+                              child: SizedBox(
+                                width: 15,
+                                height: 15,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AeroColors.aquaDeep,
                                 ),
                               ),
-                              const Spacer(),
-                              InsetWell(
-                                borderRadius: 999,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 3,
-                                ),
-                                child: const Text(
-                                  '10 DECKS · OFFLINE',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.9,
-                                    color: AeroColors.aquaDeep,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'One local library.\nTen physical audio decks.',
-                            style: Theme.of(context).textTheme.headlineMedium
-                                ?.copyWith(height: 1.15),
-                          ),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'Swipe authentic hardware mediums and hear your '
-                            'local songs through real-time C++ audio DSP — '
-                            'zero accounts, zero ads, 100% offline.',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              height: 1.45,
-                              color: AeroColors.inkSecondary,
                             ),
-                          ),
-                          if (_statusMessage != null) ...[
-                            const SizedBox(height: 14),
-                            InsetWell(
-                              padding: const EdgeInsets.all(12),
-                              child: Row(
-                                children: [
-                                  if (_working)
-                                    const Padding(
-                                      padding: EdgeInsets.only(right: 10),
-                                      child: SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: AeroColors.aquaDeep,
-                                        ),
-                                      ),
-                                    ),
-                                  Expanded(
-                                    child: Text(
-                                      _statusMessage!,
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        color: AeroColors.inkPrimary,
-                                      ),
-                                    ),
-                                  ),
+                          Flexible(
+                            child: Text(
+                              _statusMessage!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AeroColors.inkPrimary,
+                                shadows: [
+                                  Shadow(color: Colors.black, blurRadius: 8),
                                 ],
                               ),
                             ),
-                          ],
-                          if (_permanentlyDenied) ...[
-                            const SizedBox(height: 10),
-                            ChromePillButton(
-                              label: 'Open Android Settings',
-                              icon: Icons.settings,
-                              onPressed: () {
-                                unawaited(
-                                  ref
-                                      .read(libraryControllerProvider)
-                                      .permissionService
-                                      .openSystemSettings(),
-                                );
-                              },
-                            ),
-                          ],
-                          const SizedBox(height: 20),
-                          GlossyPillButton(
-                            label: 'Scan Local Music',
-                            icon: Icons.folder_open_rounded,
-                            onPressed: _working ? null : _grantAndScan,
-                          ),
-                          const SizedBox(height: 10),
-                          ChromePillButton(
-                            label: 'Start with Demo Tracks',
-                            icon: Icons.play_arrow_rounded,
-                            onPressed: _working ? null : _startWithDemos,
                           ),
                         ],
+                      ),
+                    ],
+                    if (_permanentlyDenied) ...[
+                      const SizedBox(height: 12),
+                      ChromePillButton(
+                        label: 'Open Android Settings',
+                        icon: Icons.settings,
+                        onPressed: () {
+                          unawaited(
+                            ref
+                                .read(libraryControllerProvider)
+                                .permissionService
+                                .openSystemSettings(),
+                          );
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: 26),
+                    GlossyPillButton(
+                      label: 'Scan Local Music',
+                      icon: Icons.folder_open_rounded,
+                      onPressed: _working ? null : _grantAndScan,
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: _working ? null : _startWithDemos,
+                      child: const Text(
+                        'Start with Demo Tracks',
+                        style: TextStyle(
+                          color: AeroColors.inkPrimary,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          shadows: [Shadow(color: Colors.black, blurRadius: 10)],
+                        ),
                       ),
                     ),
                   ],

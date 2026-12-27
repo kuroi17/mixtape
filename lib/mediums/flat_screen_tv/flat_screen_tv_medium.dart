@@ -9,12 +9,12 @@ import 'package:mixtape/mediums/shared/track_artwork.dart';
 
 /// Wave 3 Medium 8: Flat-Screen Widescreen HDTV (2006–2010).
 ///
-/// Built via true paper layering on authentic Pinterest cutouts:
+/// Pure floating authentic Pinterest cutouts (zero Flutter card containers):
 /// - `hdtv_chassis_cutout.png` (glossy black widescreen HDTV frame with transparent screen & stand)
 /// - `hdtv_remote_cutout.png` (vertical minimalist black HDTV remote cutout)
-/// - Live 16:9 screen behind the real HDTV bezel with translucent OSD HUD and
-///   scoped `ValueListenableBuilder` + `RepaintBoundary` sinusoidal audio wave
-/// - Direct invisible touch hitboxes mapped onto the real photographed remote keys
+/// - Live 16:9 screen behind the real HDTV bezel with translucent OSD HUD,
+///   track metadata, volume bar, progress bar, and live sinusoidal audio wave
+/// - Direct touch hitboxes + IR pulse feedback on every photographed remote key
 class FlatScreenTvMedium extends MediumDefinition {
   const FlatScreenTvMedium();
 
@@ -37,7 +37,8 @@ class FlatScreenTvMedium extends MediumDefinition {
       'Glossy black widescreen HDTV cutout with live 1080p OSD & sleek IR remote.';
 
   @override
-  String get audioCharacterLabel => 'Thin flat-panel stereo speakers · Living room';
+  String get audioCharacterLabel =>
+      'Thin flat-panel stereo speakers · Living room';
 
   @override
   MediumWave get wave => MediumWave.wave3;
@@ -78,9 +79,26 @@ class _FlatScreenTvStage extends StatefulWidget {
 class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
   bool _isTvPowerOn = true;
   bool _showOsd = true;
+  bool _irBlink = false;
+  Timer? _irBlinkTimer;
   String _inputSource = 'HDMI 1 · 1080p';
 
+  @override
+  void dispose() {
+    _irBlinkTimer?.cancel();
+    super.dispose();
+  }
+
+  void _pulseIrLed() {
+    _irBlinkTimer?.cancel();
+    setState(() => _irBlink = true);
+    _irBlinkTimer = Timer(const Duration(milliseconds: 140), () {
+      if (mounted) setState(() => _irBlink = false);
+    });
+  }
+
   void _togglePower() {
+    _pulseIrLed();
     widget.stage.tactile.trigger(TactileEvent.heavySwitch);
     setState(() => _isTvPowerOn = !_isTvPowerOn);
     if (!_isTvPowerOn && widget.stage.playback.isPlaying) {
@@ -91,8 +109,10 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
   }
 
   void _cycleInput() {
+    _pulseIrLed();
     widget.stage.tactile.trigger(TactileEvent.click);
     setState(() {
+      _showOsd = true;
       _inputSource = switch (_inputSource) {
         'HDMI 1 · 1080p' => 'HDMI 2 · OPTICAL',
         'HDMI 2 · OPTICAL' => 'COMPONENT · HD',
@@ -102,7 +122,11 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
   }
 
   void _togglePlayPause() {
+    _pulseIrLed();
     widget.stage.tactile.trigger(TactileEvent.heavySwitch);
+    if (!_isTvPowerOn) {
+      setState(() => _isTvPowerOn = true);
+    }
     if (widget.stage.playback.isPlaying) {
       unawaited(widget.stage.audioHandler.pause());
     } else {
@@ -111,7 +135,9 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
   }
 
   void _adjustVolume(double delta) {
+    _pulseIrLed();
     widget.stage.tactile.trigger(TactileEvent.wheelTick);
+    setState(() => _showOsd = true);
     final next = (widget.stage.playback.volume + delta).clamp(0.0, 1.0);
     widget.stage.audioEngine.setVolume(next);
   }
@@ -129,18 +155,18 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
 
   Widget _buildLandscape() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Expanded(
             flex: 8,
-            child: Center(child: _buildAuthenticHdtv(maxWidth: 740)),
+            child: Center(child: _buildAuthenticHdtv(maxWidth: 760)),
           ),
           const SizedBox(width: 12),
           Expanded(
             flex: 2,
-            child: Center(child: _buildAuthenticHdtvRemote(maxHeight: 330)),
+            child: Center(child: _buildAuthenticHdtvRemote(maxHeight: 340)),
           ),
         ],
       ),
@@ -148,117 +174,20 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
   }
 
   Widget _buildPortrait() {
-    final playback = widget.stage.playback;
-    final track = playback.currentTrack;
-
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
       child: Column(
         children: [
-          // Top: Real Widescreen Black HDTV Cutout with Live 16:9 Screen Layer
+          // Top: Floating Glossy Black Widescreen HDTV Cutout with Live 16:9 Screen
           Expanded(
             flex: 5,
             child: Center(child: _buildAuthenticHdtv(maxWidth: 540)),
           ),
           const SizedBox(height: 12),
-          // Bottom: Authentic Minimalist Black Vertical Remote Cutout + Status Card
+          // Bottom: Pure Floating Authentic HDTV Remote Cutout (zero boxes)
           Expanded(
             flex: 5,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Expanded(
-                  flex: 4,
-                  child: Center(
-                    child: _buildAuthenticHdtvRemote(maxHeight: 280),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 6,
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF12161E),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF283042)),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: _isTvPowerOn
-                                    ? const Color(0xFF4BB8FF)
-                                    : const Color(0xFFFF4D4D),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              _inputSource,
-                              style: const TextStyle(
-                                color: Color(0xFF4BB8FF),
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                fontFamily: 'monospace',
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          track?.title ?? 'No Media Loaded',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          track?.artist ?? 'Press Source on remote',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF98A3B8),
-                            fontSize: 11.5,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        ValueListenableBuilder<Duration>(
-                          valueListenable: widget.stage.positionListenable,
-                          builder: (context, pos, _) => Text(
-                            '${_fmtDuration(pos)} / ${_fmtDuration(playback.duration)}  ·  VOL ${(playback.volume * 100).round()}%',
-                            style: const TextStyle(
-                              color: Color(0xFF7B879E),
-                              fontSize: 10.5,
-                              fontFamily: 'monospace',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Tap remote: Power · D-Pad (Play/Prev/Next) · Vol & Ch rockers',
-                          style: TextStyle(
-                            color: Color(0xFF5D687D),
-                            fontSize: 9.5,
-                            height: 1.35,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            child: Center(child: _buildAuthenticHdtvRemote(maxHeight: 300)),
           ),
         ],
       ),
@@ -266,8 +195,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
   }
 
   /// Authentic Glossy Black HDTV (`hdtv_chassis_cutout.png`, 600x423)
-  /// with punched transparent 16:9 screen aperture `(0.0650, 0.0922) -> (0.9367, 0.7872)`
-  /// layered cleanly OVER the live display canvas!
+  /// with punched transparent 16:9 screen aperture layered OVER the live display canvas.
   Widget _buildAuthenticHdtv({required double maxWidth}) {
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
@@ -290,14 +218,17 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                     color: const Color(0xFF04070C),
                     child: _isTvPowerOn
                         ? _buildLiveHdtvScreen()
-                        : const Center(
-                            child: Text(
-                              'STANDBY',
-                              style: TextStyle(
-                                color: Color(0xFF343B49),
-                                fontSize: 11,
-                                letterSpacing: 3,
-                                fontFamily: 'monospace',
+                        : GestureDetector(
+                            onTap: _togglePower,
+                            child: const Center(
+                              child: Text(
+                                'STANDBY',
+                                style: TextStyle(
+                                  color: Color(0xFF343B49),
+                                  fontSize: 11,
+                                  letterSpacing: 3,
+                                  fontFamily: 'monospace',
+                                ),
                               ),
                             ),
                           ),
@@ -312,6 +243,34 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                         FlatScreenTvMedium._chassisAsset,
                         fit: BoxFit.fill,
                         cacheWidth: 800,
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Layer 3: Subtle bottom-right standby/power LED on bezel
+                Positioned(
+                  right: w * 0.09,
+                  top: h * 0.805,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _isTvPowerOn
+                            ? const Color(0xFF4BB8FF)
+                            : const Color(0xFFFF4D4D),
+                        boxShadow: [
+                          BoxShadow(
+                            color:
+                                (_isTvPowerOn
+                                        ? const Color(0xFF4BB8FF)
+                                        : const Color(0xFFFF4D4D))
+                                    .withValues(alpha: 0.85),
+                            blurRadius: 6,
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -331,10 +290,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
     final totalMs = math.max(1, playback.duration.inMilliseconds);
 
     return GestureDetector(
-      onTap: () {
-        widget.stage.tactile.trigger(TactileEvent.click);
-        setState(() => _showOsd = !_showOsd);
-      },
+      onTap: _togglePlayPause,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -378,7 +334,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
 
           // Center Media Presentation
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 26, 16, 22),
+            padding: const EdgeInsets.fromLTRB(16, 26, 16, 26),
             child: Row(
               children: [
                 AspectRatio(
@@ -404,7 +360,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 14.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -415,7 +371,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Color(0xFF9AC8E8),
-                          fontSize: 11.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -450,7 +406,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                       _inputSource,
                       style: const TextStyle(
                         color: Color(0xFF8CD5FF),
-                        fontSize: 9,
+                        fontSize: 8.5,
                         fontWeight: FontWeight.w800,
                         fontFamily: 'monospace',
                       ),
@@ -458,10 +414,10 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                   ),
                   const Spacer(),
                   Text(
-                    isPlaying ? '● PLAYING' : '❚❚ PAUSED',
+                    'VOL ${(playback.volume * 100).round()}% · ${isPlaying ? '▶' : '❚❚'}',
                     style: const TextStyle(
                       color: Color(0xFF4BB8FF),
-                      fontSize: 9,
+                      fontSize: 8.5,
                       fontWeight: FontWeight.w800,
                       fontFamily: 'monospace',
                     ),
@@ -470,11 +426,11 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
               ),
             ),
 
-          // Bottom Slim HD Progress Bar (scoped to positionListenable)
+          // Bottom Slim HD Progress Bar + Time Readout inside screen glass
           Positioned(
             left: 12,
             right: 12,
-            bottom: 8,
+            bottom: 6,
             child: ValueListenableBuilder<Duration>(
               valueListenable: widget.stage.positionListenable,
               builder: (context, pos, _) {
@@ -482,16 +438,43 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                   0.0,
                   1.0,
                 );
-                return ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: LinearProgressIndicator(
-                    value: liveProgress,
-                    minHeight: 3,
-                    backgroundColor: Colors.white12,
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      Color(0xFF4BB8FF),
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _fmtDuration(pos),
+                          style: const TextStyle(
+                            color: Color(0xFF8CD5FF),
+                            fontSize: 8.5,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                        Text(
+                          _fmtDuration(playback.duration),
+                          style: const TextStyle(
+                            color: Color(0xFF8CD5FF),
+                            fontSize: 8.5,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    const SizedBox(height: 2),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                        value: liveProgress,
+                        minHeight: 3,
+                        backgroundColor: Colors.white12,
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                          Color(0xFF4BB8FF),
+                        ),
+                      ),
+                    ),
+                  ],
                 );
               },
             ),
@@ -502,7 +485,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
   }
 
   /// Authentic Minimalist Black Vertical HDTV Remote (`hdtv_remote_cutout.png`, 143x640)
-  /// with direct invisible hitboxes aligned over its photographed buttons.
+  /// with direct interactive hitboxes aligned over its photographed buttons.
   Widget _buildAuthenticHdtvRemote({required double maxHeight}) {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -514,6 +497,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
             final h = constraints.maxHeight;
 
             return Stack(
+              clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
                   child: RepaintBoundary(
@@ -525,16 +509,39 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                   ),
                 ),
 
+                // Blue IR blaster flash on remote key press
+                if (_irBlink)
+                  Positioned(
+                    top: -4,
+                    left: w * 0.42,
+                    width: w * 0.16,
+                    height: 6,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xFF4BB8FF),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(
+                                0xFF4BB8FF,
+                              ).withValues(alpha: 0.9),
+                              blurRadius: 10,
+                              spreadRadius: 2,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
                 // Top-left Red POWER button
                 Positioned(
                   left: w * 0.08,
                   top: h * 0.03,
                   width: w * 0.34,
                   height: h * 0.08,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _togglePower,
-                  ),
+                  child: _remoteTapCell(onTap: _togglePower),
                 ),
 
                 // Top-right INPUT / SOURCE button -> cycle HDMI / open library on long press
@@ -543,8 +550,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                   top: h * 0.14,
                   width: w * 0.30,
                   height: h * 0.075,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  child: _remoteTapCell(
                     onTap: _cycleInput,
                     onLongPress: widget.stage.openLibrary,
                   ),
@@ -559,9 +565,9 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
+                        child: _remoteTapCell(
                           onTap: () {
+                            _pulseIrLed();
                             widget.stage.tactile.trigger(TactileEvent.click);
                             unawaited(
                               widget.stage.audioHandler.skipToPrevious(),
@@ -569,16 +575,11 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                           },
                         ),
                       ),
+                      Expanded(child: _remoteTapCell(onTap: _togglePlayPause)),
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: _togglePlayPause,
-                        ),
-                      ),
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
+                        child: _remoteTapCell(
                           onTap: () {
+                            _pulseIrLed();
                             widget.stage.tactile.trigger(TactileEvent.click);
                             unawaited(widget.stage.audioHandler.skipToNext());
                           },
@@ -588,7 +589,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                   ),
                 ),
 
-                // Back (left -> Library) | Home (center -> Hub) | Play/Pause (right)
+                // Back (left -> Library) | Home (center -> Toggle OSD) | Play/Pause (right)
                 Positioned(
                   left: w * 0.06,
                   top: h * 0.40,
@@ -597,29 +598,24 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
+                        child: _remoteTapCell(
                           onTap: () {
+                            _pulseIrLed();
                             widget.stage.tactile.trigger(TactileEvent.click);
                             widget.stage.openLibrary();
                           },
                         ),
                       ),
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
+                        child: _remoteTapCell(
                           onTap: () {
+                            _pulseIrLed();
                             widget.stage.tactile.trigger(TactileEvent.click);
                             setState(() => _showOsd = !_showOsd);
                           },
                         ),
                       ),
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: _togglePlayPause,
-                        ),
-                      ),
+                      Expanded(child: _remoteTapCell(onTap: _togglePlayPause)),
                     ],
                   ),
                 ),
@@ -633,15 +629,11 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                   child: Column(
                     children: [
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _adjustVolume(0.1),
-                        ),
+                        child: _remoteTapCell(onTap: () => _adjustVolume(0.08)),
                       ),
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _adjustVolume(-0.1),
+                        child: _remoteTapCell(
+                          onTap: () => _adjustVolume(-0.08),
                         ),
                       ),
                     ],
@@ -657,18 +649,18 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                   child: Column(
                     children: [
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
+                        child: _remoteTapCell(
                           onTap: () {
+                            _pulseIrLed();
                             widget.stage.tactile.trigger(TactileEvent.click);
                             unawaited(widget.stage.audioHandler.skipToNext());
                           },
                         ),
                       ),
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
+                        child: _remoteTapCell(
                           onTap: () {
+                            _pulseIrLed();
                             widget.stage.tactile.trigger(TactileEvent.click);
                             unawaited(
                               widget.stage.audioHandler.skipToPrevious(),
@@ -683,6 +675,22 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget _remoteTapCell({
+    required VoidCallback onTap,
+    VoidCallback? onLongPress,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: BorderRadius.circular(5),
+        splashColor: const Color(0xFF4BB8FF).withValues(alpha: 0.28),
+        highlightColor: Colors.white.withValues(alpha: 0.14),
       ),
     );
   }

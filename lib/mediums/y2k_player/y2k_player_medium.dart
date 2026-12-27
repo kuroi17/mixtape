@@ -31,16 +31,21 @@ class Y2kPlayerMedium extends MediumDefinition {
     name: 'Y2K Tiny Speaker',
     biquadEnabled: true,
     biquadMode: BiquadMode.bandPass,
-    biquadFrequencyHz: 1950,
-    biquadResonance: 0.85,
-    biquadWet: 0.78,
+    biquadFrequencyHz: 1600,
+    biquadResonance: 1.45,
+    biquadWet: 0.94,
     eqEnabled: true,
-    eqBassGain: 0.52,
-    eqMidGain: 1.34,
-    eqTrebleGain: 0.92,
+    eqBassGain: 0.36,
+    eqMidGain: 1.62,
+    eqTrebleGain: 0.58,
     saturationEnabled: true,
-    saturationAmount: 0.14,
-    saturationWet: 0.28,
+    saturationAmount: 0.22,
+    saturationWet: 0.34,
+    reverbEnabled: true,
+    reverbRoomSize: 0.22,
+    reverbDamp: 0.68,
+    reverbWidth: 0.55,
+    reverbWet: 0.14,
   );
 
   @override
@@ -101,6 +106,8 @@ class _Y2kPlayerStage extends StatefulWidget {
 class _Y2kPlayerStageState extends State<_Y2kPlayerStage> {
   bool _monochrome2002 = false;
   bool _tinySpeakerMode = false;
+  bool _menuOpen = false;
+  int _menuIndex = 0;
   _WheelMode _wheelMode = _WheelMode.volume;
   String? _hudToast;
   Timer? _toastTimer;
@@ -153,6 +160,11 @@ class _Y2kPlayerStageState extends State<_Y2kPlayerStage> {
 
   void _handleWheelStep(int step) {
     widget.stage.tactile.trigger(TactileEvent.wheelTick);
+    if (_menuOpen) {
+      setState(() => _menuIndex = (_menuIndex + step) % 4);
+      if (_menuIndex < 0) setState(() => _menuIndex += 4);
+      return;
+    }
     final playback = widget.stage.playback;
     if (_wheelMode == _WheelMode.volume) {
       final nextVol = (playback.volume + step * 0.035).clamp(0.0, 1.0);
@@ -170,6 +182,24 @@ class _Y2kPlayerStageState extends State<_Y2kPlayerStage> {
       unawaited(widget.stage.audioHandler.seek(target));
       _showToast('SEEK ${formatHardwareTime(target)}');
     }
+  }
+
+  void _handleCenterTap() {
+    if (_menuOpen) {
+      switch (_menuIndex) {
+        case 0:
+          _toggleSpeakerMode();
+        case 1:
+          _toggleWheelMode();
+        case 2:
+          _toggleLcdMode();
+        case 3:
+          setState(() => _menuOpen = false);
+          widget.stage.openLibrary();
+      }
+      return;
+    }
+    _toggleWheelMode();
   }
 
   void _handlePlayPause() {
@@ -193,7 +223,7 @@ class _Y2kPlayerStageState extends State<_Y2kPlayerStage> {
 
   void _handleMenu() {
     widget.stage.tactile.trigger(TactileEvent.click);
-    widget.stage.openLibrary();
+    setState(() => _menuOpen = !_menuOpen);
   }
 
   @override
@@ -205,112 +235,98 @@ class _Y2kPlayerStageState extends State<_Y2kPlayerStage> {
 
   Widget _buildPortrait(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
-      child: Column(
-        children: [
-          Expanded(
-            child: Center(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  // Authentic mp3_body.png ratio: 832 / 1400
-                  const bodyAspect = 832.0 / 1400.0;
-                  final maxH = constraints.maxHeight;
-                  final maxW = constraints.maxWidth;
-                  double deviceW = maxH * bodyAspect;
-                  double deviceH = maxH;
-                  if (deviceW > maxW) {
-                    deviceW = maxW;
-                    deviceH = deviceW / bodyAspect;
-                  }
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+      child: Center(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Authentic mp3_body.png ratio: 832 / 1400
+            const bodyAspect = 832.0 / 1400.0;
+            final maxH = constraints.maxHeight;
+            final maxW = constraints.maxWidth;
+            double deviceW = maxH * bodyAspect;
+            double deviceH = maxH;
+            if (deviceW > maxW) {
+              deviceW = maxW;
+              deviceH = deviceW / bodyAspect;
+            }
 
-                  // Exact measured rects on mp3_body.png (832x1400)
-                  final screenLeft = deviceW * 0.084;
-                  final screenTop = deviceH * 0.051;
-                  final screenWidth = deviceW * 0.832;
-                  final screenHeight = deviceH * 0.459;
+            // Exact measured rects on mp3_body.png (832x1400)
+            final screenLeft = deviceW * 0.084;
+            final screenTop = deviceH * 0.051;
+            final screenWidth = deviceW * 0.832;
+            final screenHeight = deviceH * 0.459;
 
-                  final wheelSize = deviceW * 0.635;
-                  final wheelLeft = (deviceW - wheelSize) / 2;
-                  final wheelTop = deviceH * 0.706 - (wheelSize / 2);
+            final wheelSize = deviceW * 0.635;
+            final wheelLeft = (deviceW - wheelSize) / 2;
+            final wheelTop = deviceH * 0.706 - (wheelSize / 2);
 
-                  return Container(
-                    width: deviceW,
-                    height: deviceH,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(deviceW * 0.09),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.32),
-                          blurRadius: 24,
-                          offset: const Offset(0, 12),
-                        ),
-                      ],
-                    ),
-                    child: Stack(
-                      children: [
-                        // 1. Authentic anodized pocket MP3 chassis photo
-                        Positioned.fill(
-                          child: Image.asset(
-                            Y2kPlayerMedium._bodyAsset,
-                            fit: BoxFit.fill,
-                            cacheWidth: 720,
-                          ),
-                        ),
-
-                        // 2. Live Y2K LCD mounted precisely inside the recessed glass bezel
-                        Positioned(
-                          left: screenLeft,
-                          top: screenTop,
-                          width: screenWidth,
-                          height: screenHeight,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: _Y2kLcdDisplay(
-                              stage: widget.stage,
-                              monochrome2002: _monochrome2002,
-                              tinySpeakerMode: _tinySpeakerMode,
-                              wheelMode: _wheelMode,
-                              toast: _hudToast,
-                              isWide: false,
-                            ),
-                          ),
-                        ),
-
-                        // 3. Tactile invisible click-wheel overlay aligned dead-center on physical wheel
-                        Positioned(
-                          left: wheelLeft,
-                          top: wheelTop,
-                          width: wheelSize,
-                          height: wheelSize,
-                          child: _ClickWheelTouchLayer(
-                            showWheelImage: false,
-                            onStep: _handleWheelStep,
-                            onMenu: _handleMenu,
-                            onPrev: _handlePrev,
-                            onNext: _handleNext,
-                            onPlayPause: _handlePlayPause,
-                            onCenterTap: _toggleWheelMode,
-                            onCenterLongPress: _toggleLcdMode,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
+            return Container(
+              width: deviceW,
+              height: deviceH,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(deviceW * 0.09),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 28,
+                    offset: const Offset(0, 14),
+                  ),
+                ],
               ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          // Hardware tactile mode strip below device
-          _Y2kHardwareModeBar(
-            tinySpeakerMode: _tinySpeakerMode,
-            monochrome2002: _monochrome2002,
-            wheelMode: _wheelMode,
-            onToggleSpeaker: _toggleSpeakerMode,
-            onToggleLcd: _toggleLcdMode,
-            onToggleWheel: _toggleWheelMode,
-          ),
-        ],
+              child: Stack(
+                children: [
+                  // 1. Authentic anodized pocket MP3 chassis photo
+                  Positioned.fill(
+                    child: Image.asset(
+                      Y2kPlayerMedium._bodyAsset,
+                      fit: BoxFit.fill,
+                      cacheWidth: 720,
+                    ),
+                  ),
+
+                  // 2. Live Y2K LCD mounted precisely inside the recessed glass bezel
+                  Positioned(
+                    left: screenLeft,
+                    top: screenTop,
+                    width: screenWidth,
+                    height: screenHeight,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: _Y2kLcdDisplay(
+                        stage: widget.stage,
+                        monochrome2002: _monochrome2002,
+                        tinySpeakerMode: _tinySpeakerMode,
+                        wheelMode: _wheelMode,
+                        menuOpen: _menuOpen,
+                        menuIndex: _menuIndex,
+                        toast: _hudToast,
+                        isWide: false,
+                      ),
+                    ),
+                  ),
+
+                  // 3. Tactile click-wheel overlay aligned dead-center on physical wheel
+                  Positioned(
+                    left: wheelLeft,
+                    top: wheelTop,
+                    width: wheelSize,
+                    height: wheelSize,
+                    child: _ClickWheelTouchLayer(
+                      showWheelImage: false,
+                      onStep: _handleWheelStep,
+                      onMenu: _handleMenu,
+                      onPrev: _handlePrev,
+                      onNext: _handleNext,
+                      onPlayPause: _handlePlayPause,
+                      onCenterTap: _handleCenterTap,
+                      onCenterLongPress: _toggleLcdMode,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -417,20 +433,13 @@ class _Y2kPlayerStageState extends State<_Y2kPlayerStage> {
                                         monochrome2002: _monochrome2002,
                                         tinySpeakerMode: _tinySpeakerMode,
                                         wheelMode: _wheelMode,
+                                        menuOpen: _menuOpen,
+                                        menuIndex: _menuIndex,
                                         toast: _hudToast,
                                         isWide: true,
                                       ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 8),
-                                _Y2kHardwareModeBar(
-                                  tinySpeakerMode: _tinySpeakerMode,
-                                  monochrome2002: _monochrome2002,
-                                  wheelMode: _wheelMode,
-                                  onToggleSpeaker: _toggleSpeakerMode,
-                                  onToggleLcd: _toggleLcdMode,
-                                  onToggleWheel: _toggleWheelMode,
                                 ),
                               ],
                             ),
@@ -481,7 +490,7 @@ class _Y2kPlayerStageState extends State<_Y2kPlayerStage> {
                                     onPrev: _handlePrev,
                                     onNext: _handleNext,
                                     onPlayPause: _handlePlayPause,
-                                    onCenterTap: _toggleWheelMode,
+                                    onCenterTap: _handleCenterTap,
                                     onCenterLongPress: _toggleLcdMode,
                                   ),
                                 ),
@@ -508,6 +517,8 @@ class _Y2kLcdDisplay extends StatelessWidget {
     required this.monochrome2002,
     required this.tinySpeakerMode,
     required this.wheelMode,
+    required this.menuOpen,
+    required this.menuIndex,
     required this.toast,
     required this.isWide,
   });
@@ -516,6 +527,8 @@ class _Y2kLcdDisplay extends StatelessWidget {
   final bool monochrome2002;
   final bool tinySpeakerMode;
   final _WheelMode wheelMode;
+  final bool menuOpen;
+  final int menuIndex;
   final String? toast;
   final bool isWide;
 
@@ -628,9 +641,87 @@ class _Y2kLcdDisplay extends StatelessWidget {
                 ),
               ),
 
-              // Main LCD body: Art + Metadata + Live Pixel FFT
+              // Main LCD body: either In-LCD Hardware Settings Menu OR Now Playing
               Expanded(
-                child: Padding(
+                child: menuOpen
+                    ? Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final entry in [
+                              (
+                                0,
+                                'Output',
+                                tinySpeakerMode ? 'Tiny Speaker' : 'Earbuds',
+                              ),
+                              (
+                                1,
+                                'Click Wheel',
+                                wheelMode == _WheelMode.volume
+                                    ? 'Volume'
+                                    : 'Scrub',
+                              ),
+                              (
+                                2,
+                                'LCD Screen',
+                                monochrome2002 ? '2002 Pixel' : 'Color',
+                              ),
+                              (3, 'Library', 'Open >'),
+                            ])
+                              Expanded(
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(
+                                    vertical: 1.5,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(4),
+                                    color: menuIndex == entry.$1
+                                        ? barColor
+                                        : Colors.transparent,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        entry.$2,
+                                        style: TextStyle(
+                                          fontSize: isWide ? 12 : 11,
+                                          fontWeight: FontWeight.w800,
+                                          fontFamily: monochrome2002
+                                              ? 'monospace'
+                                              : null,
+                                          color: menuIndex == entry.$1
+                                              ? Colors.white
+                                              : inkMain,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      Text(
+                                        entry.$3,
+                                        style: TextStyle(
+                                          fontSize: isWide ? 11 : 10,
+                                          fontWeight: FontWeight.w700,
+                                          fontFamily: monochrome2002
+                                              ? 'monospace'
+                                              : null,
+                                          color: menuIndex == entry.$1
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.92,
+                                                )
+                                              : inkSub,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      )
+                    : Padding(
                   padding: EdgeInsets.fromLTRB(8, isWide ? 8 : 6, 8, 5),
                   child: Column(
                     children: [
@@ -1099,10 +1190,10 @@ class _ClickWheelTouchLayerState extends State<_ClickWheelTouchLayer> {
           onPanStart: (d) {
             final delta = d.localPosition - center;
             if (delta.distance > size.width * 0.16) {
-              _lastAngle = math.atan2(delta.dy, delta.dx);
+              setState(() => _lastAngle = math.atan2(delta.dy, delta.dx));
               _accumulatedRad = 0.0;
             } else {
-              _lastAngle = null;
+              setState(() => _lastAngle = null);
             }
           },
           onPanUpdate: (d) {
@@ -1110,7 +1201,7 @@ class _ClickWheelTouchLayerState extends State<_ClickWheelTouchLayer> {
             if (delta.distance < size.width * 0.14) return;
             final angle = math.atan2(delta.dy, delta.dx);
             final prev = _lastAngle;
-            _lastAngle = angle;
+            setState(() => _lastAngle = angle);
             if (prev == null) return;
 
             var diff = angle - prev;
@@ -1128,11 +1219,11 @@ class _ClickWheelTouchLayerState extends State<_ClickWheelTouchLayer> {
             }
           },
           onPanEnd: (_) {
-            _lastAngle = null;
+            setState(() {
+              _lastAngle = null;
+              _pressedZone = null;
+            });
             _accumulatedRad = 0.0;
-            if (_pressedZone != null) {
-              setState(() => _pressedZone = null);
-            }
           },
           child: Stack(
             fit: StackFit.expand,
@@ -1143,12 +1234,42 @@ class _ClickWheelTouchLayerState extends State<_ClickWheelTouchLayer> {
                 CustomPaint(
                   painter: _WheelPressFeedbackPainter(zone: _pressedZone!),
                 ),
-            ],
-          ),
-        );
-      },
+            if (_lastAngle != null)
+              CustomPaint(
+                painter: _WheelThumbGlowPainter(angle: _lastAngle!),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+}
+
+class _WheelThumbGlowPainter extends CustomPainter {
+  const _WheelThumbGlowPainter({required this.angle});
+
+  final double angle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final r = size.width / 2 * 0.68;
+    final pos = Offset(
+      center.dx + math.cos(angle) * r,
+      center.dy + math.sin(angle) * r,
     );
+    final glow = Paint()
+      ..color = const Color(0xFF1D84F2).withValues(alpha: 0.36)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+    canvas.drawCircle(pos, size.width * 0.085, glow);
+    final dot = Paint()..color = const Color(0xFF39A7FF).withValues(alpha: 0.85);
+    canvas.drawCircle(pos, size.width * 0.032, dot);
   }
+
+  @override
+  bool shouldRepaint(covariant _WheelThumbGlowPainter oldDelegate) =>
+      (oldDelegate.angle - angle).abs() > 0.02;
 }
 
 class _WheelPressFeedbackPainter extends CustomPainter {
@@ -1193,118 +1314,6 @@ class _WheelPressFeedbackPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _WheelPressFeedbackPainter oldDelegate) =>
       oldDelegate.zone != zone;
-}
-
-class _Y2kHardwareModeBar extends StatelessWidget {
-  const _Y2kHardwareModeBar({
-    required this.tinySpeakerMode,
-    required this.monochrome2002,
-    required this.wheelMode,
-    required this.onToggleSpeaker,
-    required this.onToggleLcd,
-    required this.onToggleWheel,
-  });
-
-  final bool tinySpeakerMode;
-  final bool monochrome2002;
-  final _WheelMode wheelMode;
-  final VoidCallback onToggleSpeaker;
-  final VoidCallback onToggleLcd;
-  final VoidCallback onToggleWheel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      alignment: WrapAlignment.center,
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        _CompactMetalSwitch(
-          icon: tinySpeakerMode ? Icons.speaker_phone : Icons.headphones,
-          label: tinySpeakerMode ? 'Tiny Speaker' : 'Wired Earbuds',
-          active: tinySpeakerMode,
-          onTap: onToggleSpeaker,
-        ),
-        _CompactMetalSwitch(
-          icon: Icons.radio_button_checked,
-          label: wheelMode == _WheelMode.volume
-              ? 'Wheel: Vol'
-              : 'Wheel: Scrub',
-          active: wheelMode == _WheelMode.scrub,
-          onTap: onToggleWheel,
-        ),
-        _CompactMetalSwitch(
-          icon: Icons.monitor,
-          label: monochrome2002 ? '2002 LCD' : 'Color LCD',
-          active: monochrome2002,
-          onTap: onToggleLcd,
-        ),
-      ],
-    );
-  }
-}
-
-class _CompactMetalSwitch extends StatelessWidget {
-  const _CompactMetalSwitch({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: active
-                ? const [Color(0xFF49A9FF), Color(0xFF146AD6)]
-                : const [Color(0xFFF3F6FA), Color(0xFFD2DAE4)],
-          ),
-          border: Border.all(
-            color: active ? const Color(0xFF0E4DA1) : const Color(0xFF8C97A5),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.14),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 13,
-              color: active ? Colors.white : const Color(0xFF28323E),
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: active ? Colors.white : const Color(0xFF232D39),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _TinyHardwareLed extends StatelessWidget {

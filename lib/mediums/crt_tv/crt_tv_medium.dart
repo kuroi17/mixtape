@@ -9,12 +9,12 @@ import 'package:mixtape/mediums/shared/track_artwork.dart';
 
 /// Wave 2 Medium 6: 1990s Color CRT Television.
 ///
-/// Built via true paper layering on authentic Pinterest cutouts:
-/// - `crt_chassis_cutout.png` (front-facing 1990s charcoal Trinitron CRT TV cutout)
+/// Pure floating authentic Pinterest cutouts (zero Flutter card containers):
+/// - `crt_chassis_cutout.png` (front-facing 1990s charcoal CRT TV cutout)
 /// - `crt_remote_cutout.png` (authentic 1990s vertical black IR remote cutout)
-/// - Live 4:3 CRT screen mounted cleanly inside the glass aperture with phosphor
-///   oscilloscope (`ValueListenableBuilder` + `RepaintBoundary`), scanlines, and beam collapse
-/// - Direct invisible tactile hitboxes over the real photographed remote buttons
+/// - Live 4:3 CRT picture tube with phosphor oscilloscope, scanlines, beam collapse,
+///   and classic green channel/track/volume OSD inside the glass
+/// - Every photographed remote key has direct touch + red IR blaster LED feedback
 class CrtTvMedium extends MediumDefinition {
   const CrtTvMedium();
 
@@ -80,6 +80,8 @@ class _CrtTvStageState extends State<_CrtTvStage>
   bool _isTvPowerOn = true;
   int _currentChannel = 3;
   bool _showOsd = true;
+  bool _irBlink = false;
+  Timer? _irBlinkTimer;
   late final AnimationController _collapseAnim;
 
   @override
@@ -94,11 +96,21 @@ class _CrtTvStageState extends State<_CrtTvStage>
 
   @override
   void dispose() {
+    _irBlinkTimer?.cancel();
     _collapseAnim.dispose();
     super.dispose();
   }
 
+  void _pulseIrLed() {
+    _irBlinkTimer?.cancel();
+    setState(() => _irBlink = true);
+    _irBlinkTimer = Timer(const Duration(milliseconds: 140), () {
+      if (mounted) setState(() => _irBlink = false);
+    });
+  }
+
   void _togglePower() {
+    _pulseIrLed();
     widget.stage.tactile.trigger(TactileEvent.heavySwitch);
     if (_isTvPowerOn) {
       unawaited(
@@ -116,10 +128,26 @@ class _CrtTvStageState extends State<_CrtTvStage>
     }
   }
 
+  void _togglePlayPause() {
+    _pulseIrLed();
+    widget.stage.tactile.trigger(TactileEvent.heavySwitch);
+    if (!_isTvPowerOn) {
+      _togglePower();
+      return;
+    }
+    if (widget.stage.playback.isPlaying) {
+      unawaited(widget.stage.audioHandler.pause());
+    } else {
+      unawaited(widget.stage.audioHandler.play());
+    }
+  }
+
   void _changeChannel(int delta) {
+    _pulseIrLed();
     widget.stage.tactile.trigger(TactileEvent.click);
     setState(() {
       _currentChannel = ((_currentChannel + delta - 1) % 99 + 99) % 99 + 1;
+      _showOsd = true;
     });
     if (delta > 0) {
       unawaited(widget.stage.audioHandler.skipToNext());
@@ -129,7 +157,9 @@ class _CrtTvStageState extends State<_CrtTvStage>
   }
 
   void _adjustVolume(double delta) {
+    _pulseIrLed();
     widget.stage.tactile.trigger(TactileEvent.wheelTick);
+    setState(() => _showOsd = true);
     final next = (widget.stage.playback.volume + delta).clamp(0.0, 1.0);
     widget.stage.audioEngine.setVolume(next);
   }
@@ -141,7 +171,7 @@ class _CrtTvStageState extends State<_CrtTvStage>
 
   Widget _buildLandscape() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -152,7 +182,7 @@ class _CrtTvStageState extends State<_CrtTvStage>
           const SizedBox(width: 14),
           Expanded(
             flex: 3,
-            child: Center(child: _buildAuthenticRemote(maxHeight: 340)),
+            child: Center(child: _buildAuthenticRemote(maxHeight: 350)),
           ),
         ],
       ),
@@ -160,86 +190,20 @@ class _CrtTvStageState extends State<_CrtTvStage>
   }
 
   Widget _buildPortrait() {
-    final track = widget.stage.playback.currentTrack;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
       child: Column(
         children: [
-          // Top: Real 1990s CRT TV Cutout with Live Embedded Picture Tube
+          // Top: Floating 1990s CRT TV Cutout with Live Embedded Picture Tube
           Expanded(
             flex: 6,
             child: Center(child: _buildAuthenticCrtChassis()),
           ),
           const SizedBox(height: 10),
-          // Bottom: Authentic Cutout IR Remote alongside live CRT Channel Card
+          // Bottom: Pure Floating Authentic IR Remote Cutout (zero boxes)
           Expanded(
             flex: 4,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Expanded(
-                  flex: 5,
-                  child: Center(child: _buildAuthenticRemote(maxHeight: 260)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 6,
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF131720),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFF2B3345)),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'CH ${_currentChannel.toString().padLeft(2, '0')} · VIDEO 1',
-                          style: const TextStyle(
-                            color: Color(0xFF38FF68),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            fontFamily: 'monospace',
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          track?.title ?? 'No Signal',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          track?.artist ?? 'Tap INPUT on remote for library',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF94A0B8),
-                            fontSize: 11.5,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          'Tap remote buttons directly:\nPOWER · PLAY · PAUSE · PREV/NEXT · VOL/CH',
-                          style: TextStyle(
-                            color: Color(0xFF6B778F),
-                            fontSize: 10,
-                            height: 1.35,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            child: Center(child: _buildAuthenticRemote(maxHeight: 280)),
           ),
         ],
       ),
@@ -277,61 +241,92 @@ class _CrtTvStageState extends State<_CrtTvStage>
                 height: h * 0.662,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    color: const Color(0xFF06080A),
-                    child: AnimatedBuilder(
-                      animation: _collapseAnim,
-                      builder: (context, child) {
-                        final v = _collapseAnim.value;
-                        if (v <= 0.01) return const SizedBox.shrink();
-                        final scaleY = v < 0.4 ? 0.025 : (v - 0.4) / 0.6;
-                        final scaleX = v < 0.4 ? v / 0.4 : 1.0;
-                        return Transform.scale(
-                          scaleX: scaleX,
-                          scaleY: scaleY,
-                          child: child,
-                        );
-                      },
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          _buildCrtScreenContent(),
-                          const IgnorePointer(
-                            child: RepaintBoundary(
-                              child: CustomPaint(
-                                painter: _CrtScanlinesPainter(),
-                              ),
-                            ),
-                          ),
-                          // Subtle curved CRT glass reflection
-                          IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Colors.white.withValues(alpha: 0.10),
-                                    Colors.transparent,
-                                    Colors.black.withValues(alpha: 0.35),
-                                  ],
+                  child: GestureDetector(
+                    onTap: _togglePlayPause,
+                    child: Container(
+                      color: const Color(0xFF06080A),
+                      child: AnimatedBuilder(
+                        animation: _collapseAnim,
+                        builder: (context, child) {
+                          final v = _collapseAnim.value;
+                          if (v <= 0.01) return const SizedBox.shrink();
+                          final scaleY = v < 0.4 ? 0.025 : (v - 0.4) / 0.6;
+                          final scaleX = v < 0.4 ? v / 0.4 : 1.0;
+                          return Transform.scale(
+                            scaleX: scaleX,
+                            scaleY: scaleY,
+                            child: child,
+                          );
+                        },
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            _buildCrtScreenContent(),
+                            const IgnorePointer(
+                              child: RepaintBoundary(
+                                child: CustomPaint(
+                                  painter: _CrtScanlinesPainter(),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                            // Subtle curved CRT glass reflection
+                            IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Colors.white.withValues(alpha: 0.10),
+                                      Colors.transparent,
+                                      Colors.black.withValues(alpha: 0.35),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
 
-              // Layer 3: Real Front Power Button Hitbox on bottom bezel
+              // Layer 3: Glowing Standby/Power LED on front bezel
               Positioned(
-                left: w * 0.60,
-                top: h * 0.88,
-                width: w * 0.12,
-                height: h * 0.10,
+                left: w * 0.725,
+                top: h * 0.905,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _isTvPowerOn
+                          ? const Color(0xFF38FF68)
+                          : const Color(0xFFFF3A3A),
+                      boxShadow: [
+                        BoxShadow(
+                          color:
+                              (_isTvPowerOn
+                                      ? const Color(0xFF38FF68)
+                                      : const Color(0xFFFF3A3A))
+                                  .withValues(alpha: 0.8),
+                          blurRadius: 6,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              // Layer 4: Real Front Power Button Hitbox on bottom bezel
+              Positioned(
+                left: w * 0.58,
+                top: h * 0.86,
+                width: w * 0.14,
+                height: h * 0.12,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _togglePower,
@@ -348,6 +343,7 @@ class _CrtTvStageState extends State<_CrtTvStage>
     final playback = widget.stage.playback;
     final track = playback.currentTrack;
     final isPlaying = playback.isPlaying;
+    final volBars = (playback.volume * 12).round().clamp(0, 12);
 
     return Stack(
       fit: StackFit.expand,
@@ -379,10 +375,10 @@ class _CrtTvStageState extends State<_CrtTvStage>
             top: 8,
             left: 10,
             child: Text(
-              'CH ${_currentChannel.toString().padLeft(2, '0')} · STEREO',
+              'CH ${_currentChannel.toString().padLeft(2, '0')} · VIDEO 1',
               style: const TextStyle(
                 color: Color(0xFF38FF68),
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w800,
                 fontFamily: 'monospace',
                 shadows: [Shadow(color: Colors.black, blurRadius: 4)],
@@ -396,7 +392,7 @@ class _CrtTvStageState extends State<_CrtTvStage>
               isPlaying ? 'PLAY ▶' : 'PAUSE ❚❚',
               style: const TextStyle(
                 color: Color(0xFF38FF68),
-                fontSize: 11,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w800,
                 fontFamily: 'monospace',
                 shadows: [Shadow(color: Colors.black, blurRadius: 4)],
@@ -408,32 +404,65 @@ class _CrtTvStageState extends State<_CrtTvStage>
             right: 10,
             bottom: 8,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              color: Colors.black.withValues(alpha: 0.62),
-              child: Row(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              color: Colors.black.withValues(alpha: 0.66),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      track?.title ?? 'NO SIGNAL · INSERT TRACK',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF55FF80),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        fontFamily: 'monospace',
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          track?.title ?? 'NO SIGNAL · TAP INPUT',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF55FF80),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'VOL ${(playback.volume * 100).round()}',
+                        style: const TextStyle(
+                          color: Color(0xFF38FF68),
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'VOL ${(playback.volume * 100).round()}',
-                    style: const TextStyle(
-                      color: Color(0xFF38FF68),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      fontFamily: 'monospace',
-                    ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          track?.artist ?? 'Stereo Tube Audio',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF9BFFB4),
+                            fontSize: 9,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${'▮' * volBars}${'▯' * (12 - volBars)}',
+                        style: const TextStyle(
+                          color: Color(0xFF38FF68),
+                          fontSize: 8.5,
+                          letterSpacing: 0.5,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -457,6 +486,7 @@ class _CrtTvStageState extends State<_CrtTvStage>
             final h = constraints.maxHeight;
 
             return Stack(
+              clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
                   child: RepaintBoundary(
@@ -468,31 +498,52 @@ class _CrtTvStageState extends State<_CrtTvStage>
                   ),
                 ),
 
+                // Subtle red IR emitter glow at top tip on keypress
+                if (_irBlink)
+                  Positioned(
+                    top: -4,
+                    left: w * 0.42,
+                    width: w * 0.16,
+                    height: 6,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xFFFF3A44),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(
+                                0xFFFF3A44,
+                              ).withValues(alpha: 0.9),
+                              blurRadius: 10,
+                              spreadRadius: 2,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
                 // Top-left INPUT -> Open Library
-                Positioned(
+                _remoteKey(
                   left: w * 0.06,
                   top: h * 0.015,
                   width: w * 0.36,
                   height: h * 0.065,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      widget.stage.tactile.trigger(TactileEvent.click);
-                      widget.stage.openLibrary();
-                    },
-                  ),
+                  onTap: () {
+                    _pulseIrLed();
+                    widget.stage.tactile.trigger(TactileEvent.click);
+                    widget.stage.openLibrary();
+                  },
                 ),
 
                 // Top-right green POWER -> Toggle CRT Beam Power
-                Positioned(
+                _remoteKey(
                   left: w * 0.54,
                   top: h * 0.015,
                   width: w * 0.40,
                   height: h * 0.065,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _togglePower,
-                  ),
+                  onTap: _togglePower,
                 ),
 
                 // Transport row 1: PREV | PAUSE | STOP | NEXT
@@ -504,24 +555,21 @@ class _CrtTvStageState extends State<_CrtTvStage>
                   child: Row(
                     children: [
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _changeChannel(-1),
-                        ),
+                        child: _remoteTapCell(onTap: () => _changeChannel(-1)),
                       ),
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
+                        child: _remoteTapCell(
                           onTap: () {
+                            _pulseIrLed();
                             widget.stage.tactile.trigger(TactileEvent.click);
                             unawaited(widget.stage.audioHandler.pause());
                           },
                         ),
                       ),
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
+                        child: _remoteTapCell(
                           onTap: () {
+                            _pulseIrLed();
                             widget.stage.tactile.trigger(
                               TactileEvent.heavySwitch,
                             );
@@ -530,43 +578,32 @@ class _CrtTvStageState extends State<_CrtTvStage>
                         ),
                       ),
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _changeChannel(1),
-                        ),
+                        child: _remoteTapCell(onTap: () => _changeChannel(1)),
                       ),
                     ],
                   ),
                 ),
 
                 // Transport row 2: PLAY button (center)
-                Positioned(
+                _remoteKey(
                   left: w * 0.25,
                   top: h * 0.19,
                   width: w * 0.50,
                   height: h * 0.055,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      widget.stage.tactile.trigger(TactileEvent.heavySwitch);
-                      unawaited(widget.stage.audioHandler.play());
-                    },
-                  ),
+                  onTap: _togglePlayPause,
                 ),
 
-                // Center D-Pad / DISPLAY -> Toggle OSD / Play-Pause
-                Positioned(
+                // Center D-Pad / DISPLAY -> Toggle OSD
+                _remoteKey(
                   left: w * 0.22,
                   top: h * 0.34,
                   width: w * 0.56,
                   height: h * 0.14,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      widget.stage.tactile.trigger(TactileEvent.click);
-                      setState(() => _showOsd = !_showOsd);
-                    },
-                  ),
+                  onTap: () {
+                    _pulseIrLed();
+                    widget.stage.tactile.trigger(TactileEvent.click);
+                    setState(() => _showOsd = !_showOsd);
+                  },
                 ),
 
                 // Bottom VOL +/- Rocker (left)
@@ -578,15 +615,11 @@ class _CrtTvStageState extends State<_CrtTvStage>
                   child: Column(
                     children: [
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _adjustVolume(0.1),
-                        ),
+                        child: _remoteTapCell(onTap: () => _adjustVolume(0.08)),
                       ),
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _adjustVolume(-0.1),
+                        child: _remoteTapCell(
+                          onTap: () => _adjustVolume(-0.08),
                         ),
                       ),
                     ],
@@ -602,16 +635,10 @@ class _CrtTvStageState extends State<_CrtTvStage>
                   child: Column(
                     children: [
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _changeChannel(1),
-                        ),
+                        child: _remoteTapCell(onTap: () => _changeChannel(1)),
                       ),
                       Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _changeChannel(-1),
-                        ),
+                        child: _remoteTapCell(onTap: () => _changeChannel(-1)),
                       ),
                     ],
                   ),
@@ -620,6 +647,34 @@ class _CrtTvStageState extends State<_CrtTvStage>
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget _remoteKey({
+    required double left,
+    required double top,
+    required double width,
+    required double height,
+    required VoidCallback onTap,
+  }) {
+    return Positioned(
+      left: left,
+      top: top,
+      width: width,
+      height: height,
+      child: _remoteTapCell(onTap: onTap),
+    );
+  }
+
+  Widget _remoteTapCell({required VoidCallback onTap}) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(4),
+        splashColor: const Color(0xFF38FF68).withValues(alpha: 0.24),
+        highlightColor: Colors.white.withValues(alpha: 0.14),
       ),
     );
   }
@@ -653,7 +708,7 @@ class _CrtOscilloscopePainter extends CustomPainter {
   final bool isPlaying;
 
   static final Paint _scopePaint = Paint()
-    ..color = const Color(0xFF38FF68).withValues(alpha: 0.82)
+    ..color = const Color(0xFF38FF68).withValues(alpha: 0.85)
     ..strokeWidth = 2.0
     ..style = PaintingStyle.stroke;
 
@@ -668,7 +723,7 @@ class _CrtOscilloscopePainter extends CustomPainter {
     for (int i = 0; i < points; i++) {
       final x = (i / (points - 1)) * size.width;
       final wave = isPlaying
-          ? math.sin(i * 0.35 + phase) * meterLevel * size.height * 0.32
+          ? math.sin(i * 0.35 + phase) * meterLevel * size.height * 0.34
           : 0.0;
       path.lineTo(x, midY + wave);
     }

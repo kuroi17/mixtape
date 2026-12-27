@@ -64,51 +64,57 @@ class SettingsScreen extends ConsumerWidget {
     final activeMedium = MediumRegistry.byId(settings.activeMediumId);
 
     return Scaffold(
-      body: AeroMeshBackground(
-        child: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                child: AeroSurface(
-                  borderRadius: 18,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
+      backgroundColor: const Color(0xFF121110),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+              child: Row(
+                children: [
+                  FloatingIconTrigger(
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: 'Back',
+                    onPressed: () {
+                      tactile.trigger(TactileEvent.click);
+                      Navigator.of(context).pop();
+                    },
                   ),
-                  child: Row(
+                  const SizedBox(width: 12),
+                  const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ChromeIconButton(
-                        size: 36,
-                        icon: Icons.arrow_back,
-                        onPressed: () {
-                          tactile.trigger(TactileEvent.click);
-                          Navigator.of(context).pop();
-                        },
+                      Text(
+                        'MIXTAPE // SYSTEM',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.8,
+                          color: AeroColors.aquaDeep,
+                        ),
                       ),
-                      const SizedBox(width: 12),
-                      const Text(
+                      Text(
                         'Settings',
                         style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color: AeroColors.inkPrimary,
                         ),
                       ),
                     ],
                   ),
-                ),
+                ],
               ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
-                  children: [
-                    // Audio & Real-Time DSP
-                    AeroSurface(
-                      borderRadius: 18,
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+                children: [
+                  // Audio & Real-Time DSP
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                           const _SectionHeader(
                             icon: Icons.graphic_eq,
                             title: 'Audio & Real-Time DSP',
@@ -167,18 +173,14 @@ class SettingsScreen extends ConsumerWidget {
                               color: AeroColors.inkSecondary,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+                    ],
+                  ),
+                  const Divider(height: 32),
 
-                    // Tactile Feedback
-                    AeroSurface(
-                      borderRadius: 18,
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                  // Tactile Feedback
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                           const _SectionHeader(
                             icon: Icons.vibration,
                             title: 'Tactile Feedback',
@@ -215,18 +217,14 @@ class SettingsScreen extends ConsumerWidget {
                               if (v) tactile.trigger(TactileEvent.click);
                             },
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+                    ],
+                  ),
+                  const Divider(height: 32),
 
-                    // Local Music Library & Folders
-                    AeroSurface(
-                      borderRadius: 18,
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                  // Local Music Library & Folders
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                           const _SectionHeader(
                             icon: Icons.folder_outlined,
                             title: 'Local Music Library',
@@ -356,18 +354,14 @@ class SettingsScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+                    ],
+                  ),
+                  const Divider(height: 32),
 
-                    // About & Transparency
-                    AeroSurface(
-                      borderRadius: 18,
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                  // About & Transparency
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                           const _SectionHeader(
                             icon: Icons.verified_outlined,
                             title: 'About & Asset Provenance',
@@ -410,14 +404,12 @@ class SettingsScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

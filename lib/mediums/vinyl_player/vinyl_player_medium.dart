@@ -7,15 +7,16 @@ import 'package:flutter/scheduler.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
+import 'package:mixtape/mediums/shared/hardware_knob.dart';
 import 'package:mixtape/mediums/shared/track_artwork.dart';
 
 /// Wave 1 Medium 2: Vinyl Turntable (Analog Hi-Fi).
 ///
-/// Built from real top-down turntable plates (`plinth_wood.jpg`,
-/// `plinth_silver.png`, `vinyl_disc.png`, `tonearm_wood.png`,
-/// `tonearm_silver.png`) with true platter inertia physics, gimbal-pivoted
-/// articulated tonearm, dynamic album-art center record label, 33/45 RPM
-/// selector, ±8% pitch fader, and real-time Bus 2 vinyl crackle control.
+/// 100% pure floating turntable hardware (zero Flutter control panels outside
+/// the plinth): walnut/silver plinth, motor-inertia spinning vinyl platter,
+/// album-art record label, tappable + groove-draggable articulated tonearm,
+/// physical 33/45 RPM switches, cue prev/next keys, pitch fader slot, and real
+/// rotating spun-aluminum Volume & Crackle knobs mounted directly on the deck.
 class VinylPlayerMedium extends MediumDefinition {
   const VinylPlayerMedium();
 
@@ -28,6 +29,8 @@ class VinylPlayerMedium extends MediumDefinition {
       'assets/mediums/vinyl_player/tonearm_wood.png';
   static const String _tonearmSilver =
       'assets/mediums/vinyl_player/tonearm_silver.png';
+  static const String _knobAsset =
+      'assets/mediums/audio_amplifier/amp_volume_knob.png';
 
   @override
   String get id => 'vinyl_player';
@@ -43,7 +46,7 @@ class VinylPlayerMedium extends MediumDefinition {
       'Walnut & silver studio turntable with inertia platter and articulated tonearm.';
 
   @override
-  String get audioCharacterLabel => 'Warm analog low-mid · Gentle crackle';
+  String get audioCharacterLabel => 'Warm phono preamp · Real vinyl crackle';
 
   @override
   MediumWave get wave => MediumWave.wave1;
@@ -90,11 +93,11 @@ class _VinylTurntableStageState extends State<_VinylTurntableStage>
 
   Duration _lastTick = Duration.zero;
   final ValueNotifier<double> _platterAngle = ValueNotifier<double>(0.0);
-  double _angularVelocity = 0.0; // rad/s
+  double _angularVelocity = 0.0;
 
   _TurntableFinish _finish = _TurntableFinish.walnut;
   bool _rpm45 = false;
-  double _pitchPercent = 0.0; // -8.0 .. +8.0
+  double _pitchPercent = 0.0;
   double _crackleLevel = DspPresets.vinyl.ambientVolume;
   bool _passedCenterPitch = false;
 
@@ -104,7 +107,7 @@ class _VinylTurntableStageState extends State<_VinylTurntableStage>
     _crackleLevel = widget.stage.dsp.profile.ambientVolume;
     _armEngageController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 520),
+      duration: const Duration(milliseconds: 500),
       value: widget.stage.playback.isPlaying ? 1.0 : 0.0,
     );
     _platterTicker = createTicker(_onPlatterTick)..start();
@@ -140,16 +143,15 @@ class _VinylTurntableStageState extends State<_VinylTurntableStage>
     final dt = ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.0, 0.05);
     _lastTick = elapsed;
 
-    // 33.33 RPM = 3.49 rad/s; 45 RPM = 4.71 rad/s (scaled by pitch slider)
     final baseRadPerSec = _rpm45 ? 4.712 : 3.490;
     final targetVel = widget.stage.playback.isPlaying
         ? baseRadPerSec * (1.0 + _pitchPercent / 100.0)
         : 0.0;
 
-    // Smooth platter motor acceleration & realistic coast-to-stop inertia
     final responseRate = widget.stage.playback.isPlaying ? 5.2 : 3.2;
     final nextVel =
-        _angularVelocity + (targetVel - _angularVelocity) * math.min(1.0, dt * responseRate);
+        _angularVelocity +
+        (targetVel - _angularVelocity) * math.min(1.0, dt * responseRate);
 
     if (nextVel.abs() < 0.004 && targetVel == 0.0) {
       _angularVelocity = 0.0;
@@ -162,7 +164,6 @@ class _VinylTurntableStageState extends State<_VinylTurntableStage>
   }
 
   void _applyPlaybackSpeed() {
-    // 33 RPM = 1.0x nominal; 45 RPM = 1.15x playful high-speed spin + ±8% pitch
     final rpmFactor = _rpm45 ? 1.15 : 1.0;
     final speed = (rpmFactor * (1.0 + _pitchPercent / 100.0)).clamp(0.75, 1.35);
     widget.stage.audioEngine.setPlaybackSpeed(speed);
@@ -176,6 +177,18 @@ class _VinylTurntableStageState extends State<_VinylTurntableStage>
       widget.stage.tactile.trigger(TactileEvent.needleDrop);
       unawaited(widget.stage.audioHandler.play());
     }
+  }
+
+  void _seekByGrooveDelta(double normalizedDelta) {
+    final totalMs = widget.stage.playback.duration.inMilliseconds;
+    if (totalMs <= 0) return;
+    final curMs = widget.stage.positionListenable.value.inMilliseconds;
+    final nextMs = (curMs + (normalizedDelta * totalMs).round()).clamp(
+      0,
+      totalMs,
+    );
+    widget.stage.tactile.trigger(TactileEvent.wheelTick, volumeOverride: 0.35);
+    unawaited(widget.stage.audioHandler.seek(Duration(milliseconds: nextMs)));
   }
 
   void _setRpm(bool is45) {
@@ -199,12 +212,18 @@ class _VinylTurntableStageState extends State<_VinylTurntableStage>
 
   void _setCrackle(double value) {
     setState(() => _crackleLevel = value);
+    widget.stage.tactile.trigger(TactileEvent.wheelTick, volumeOverride: 0.25);
     widget.stage.audioEngine.updateLiveDsp(
       (current) => current.copyWith(
         ambientTexture: AmbientTextureId.vinylCrackle,
         ambientVolume: value,
       ),
     );
+  }
+
+  void _setVolume(double value) {
+    widget.stage.tactile.trigger(TactileEvent.wheelTick, volumeOverride: 0.25);
+    widget.stage.audioEngine.setVolume(value);
   }
 
   void _toggleFinish() {
@@ -218,125 +237,70 @@ class _VinylTurntableStageState extends State<_VinylTurntableStage>
 
   @override
   Widget build(BuildContext context) {
-    return widget.isLandscape
-        ? _buildLandscape(context)
-        : _buildPortrait(context);
-  }
-
-  Widget _buildPortrait(BuildContext context) {
     final playback = widget.stage.playback;
     final track = playback.currentTrack;
-    final totalMs = math.max(1, playback.duration.inMilliseconds);
-    final progress = (playback.position.inMilliseconds / totalMs).clamp(0.0, 1.0);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-      child: Column(
-        children: [
-          // Top centerpiece: Authentic Turntable Deck
-          Expanded(
-            flex: 11,
-            child: Center(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  // Turntable deck ratio ~1.12 wide for portrait plinth framing
-                  final maxW = constraints.maxWidth;
-                  final maxH = constraints.maxHeight;
-                  final deckW = math.min(maxW, maxH * 1.15);
-                  final deckH = math.min(maxH, deckW / 1.08);
-
-                  return _TurntablePlinthDeck(
-                    width: deckW,
-                    height: deckH,
-                    finish: _finish,
-                    platterAngle: _platterAngle,
-                    armAnimation: _armEngageController,
-                    trackProgress: progress,
-                    track: track,
-                    isPlaying: playback.isPlaying,
-                    rpm45: _rpm45,
-                    pitchPercent: _pitchPercent,
-                    showSidePitchSlider: false,
-                    onTogglePlay: _toggleNeedlePlayPause,
-                    onSelect33: () => _setRpm(false),
-                    onSelect45: () => _setRpm(true),
-                    onPitchChanged: _setPitch,
-                  );
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          // Bottom: Tactile Record Sleeve & Analog Controls Strip
-          _VinylSleeveStrip(
-            stage: widget.stage,
-            finish: _finish,
-            crackleLevel: _crackleLevel,
-            pitchPercent: _pitchPercent,
-            onToggleFinish: _toggleFinish,
-            onCrackleChanged: _setCrackle,
-            onPitchChanged: _setPitch,
-          ),
-        ],
+      padding: EdgeInsets.fromLTRB(
+        12,
+        widget.isLandscape ? 4 : 8,
+        12,
+        widget.isLandscape ? 10 : 16,
       ),
-    );
-  }
+      child: Center(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final maxW = constraints.maxWidth;
+            final maxH = constraints.maxHeight;
+            final ratio = widget.isLandscape ? 1.38 : 0.96;
+            double deckW = maxW;
+            double deckH = deckW / ratio;
+            if (deckH > maxH) {
+              deckH = maxH;
+              deckW = deckH * ratio;
+            }
 
-  Widget _buildLandscape(BuildContext context) {
-    final playback = widget.stage.playback;
-    final track = playback.currentTrack;
-    final totalMs = math.max(1, playback.duration.inMilliseconds);
-    final progress = (playback.position.inMilliseconds / totalMs).clamp(0.0, 1.0);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-      child: Row(
-        children: [
-          // Wide studio turntable deck (platter left + tonearm & pitch fader right)
-          Expanded(
-            flex: 7,
-            child: Center(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final maxW = constraints.maxWidth;
-                  final maxH = constraints.maxHeight;
-                  final deckW = math.min(maxW, maxH * 1.38);
-                  final deckH = math.min(maxH, deckW / 1.32);
-
-                  return _TurntablePlinthDeck(
-                    width: deckW,
-                    height: deckH,
-                    finish: _finish,
-                    platterAngle: _platterAngle,
-                    armAnimation: _armEngageController,
-                    trackProgress: progress,
-                    track: track,
-                    isPlaying: playback.isPlaying,
-                    rpm45: _rpm45,
-                    pitchPercent: _pitchPercent,
-                    showSidePitchSlider: true,
-                    onTogglePlay: _toggleNeedlePlayPause,
-                    onSelect33: () => _setRpm(false),
-                    onSelect45: () => _setRpm(true),
-                    onPitchChanged: _setPitch,
-                  );
-                },
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          // Right side: Record Jacket Sleeve + Crackle & Finish controls
-          Expanded(
-            flex: 3,
-            child: _VinylLandscapeSidePanel(
-              stage: widget.stage,
-              finish: _finish,
-              crackleLevel: _crackleLevel,
-              onToggleFinish: _toggleFinish,
-              onCrackleChanged: _setCrackle,
-            ),
-          ),
-        ],
+            return ValueListenableBuilder<Duration>(
+              valueListenable: widget.stage.positionListenable,
+              builder: (context, pos, _) {
+                final totalMs = math.max(1, playback.duration.inMilliseconds);
+                final progress = (pos.inMilliseconds / totalMs).clamp(0.0, 1.0);
+                return _TurntablePlinthDeck(
+                  width: deckW,
+                  height: deckH,
+                  finish: _finish,
+                  platterAngle: _platterAngle,
+                  armAnimation: _armEngageController,
+                  trackProgress: progress,
+                  track: track,
+                  isPlaying: playback.isPlaying,
+                  rpm45: _rpm45,
+                  pitchPercent: _pitchPercent,
+                  volume: playback.volume,
+                  crackleLevel: _crackleLevel,
+                  isLandscape: widget.isLandscape,
+                  onTogglePlay: _toggleNeedlePlayPause,
+                  onToggleFinish: _toggleFinish,
+                  onSelect33: () => _setRpm(false),
+                  onSelect45: () => _setRpm(true),
+                  onPitchChanged: _setPitch,
+                  onVolumeChanged: _setVolume,
+                  onCrackleChanged: _setCrackle,
+                  onGrooveDrag: _seekByGrooveDelta,
+                  onPrevTrack: () {
+                    widget.stage.tactile.trigger(TactileEvent.click);
+                    unawaited(widget.stage.audioHandler.skipToPrevious());
+                  },
+                  onNextTrack: () {
+                    widget.stage.tactile.trigger(TactileEvent.click);
+                    unawaited(widget.stage.audioHandler.skipToNext());
+                  },
+                  onOpenLibrary: widget.stage.openLibrary,
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
@@ -354,11 +318,20 @@ class _TurntablePlinthDeck extends StatelessWidget {
     required this.isPlaying,
     required this.rpm45,
     required this.pitchPercent,
-    required this.showSidePitchSlider,
+    required this.volume,
+    required this.crackleLevel,
+    required this.isLandscape,
     required this.onTogglePlay,
+    required this.onToggleFinish,
     required this.onSelect33,
     required this.onSelect45,
     required this.onPitchChanged,
+    required this.onVolumeChanged,
+    required this.onCrackleChanged,
+    required this.onGrooveDrag,
+    required this.onPrevTrack,
+    required this.onNextTrack,
+    required this.onOpenLibrary,
   });
 
   final double width;
@@ -371,32 +344,43 @@ class _TurntablePlinthDeck extends StatelessWidget {
   final bool isPlaying;
   final bool rpm45;
   final double pitchPercent;
-  final bool showSidePitchSlider;
+  final double volume;
+  final double crackleLevel;
+  final bool isLandscape;
   final VoidCallback onTogglePlay;
+  final VoidCallback onToggleFinish;
   final VoidCallback onSelect33;
   final VoidCallback onSelect45;
   final ValueChanged<double> onPitchChanged;
+  final ValueChanged<double> onVolumeChanged;
+  final ValueChanged<double> onCrackleChanged;
+  final ValueChanged<double> onGrooveDrag;
+  final VoidCallback onPrevTrack;
+  final VoidCallback onNextTrack;
+  final VoidCallback onOpenLibrary;
 
   @override
   Widget build(BuildContext context) {
     final isWalnut = finish == _TurntableFinish.walnut;
-    final platterSize = math.min(height * 0.84, width * 0.67);
-    final platterLeft = width * 0.048;
-    final platterTop = (height - platterSize) / 2;
+    final platterSize = math.min(
+      height * (isLandscape ? 0.84 : 0.72),
+      width * (isLandscape ? 0.64 : 0.76),
+    );
+    final platterLeft = width * 0.045;
+    final platterTop = isLandscape ? (height - platterSize) / 2 : height * 0.06;
 
-    // Tonearm height matches platter span; pivots around exact measured gimbal center
-    final armHeight = height * 0.78;
+    final armHeight = platterSize * 0.92;
     final armWidth = armHeight * (290.0 / 388.0);
-    final armRight = showSidePitchSlider ? width * 0.13 : width * 0.03;
-    final armTop = height * 0.06;
+    final armRight = isLandscape ? width * 0.13 : width * 0.025;
+    final armTop = platterTop + platterSize * 0.04;
 
-    // Measured gimbal pivot Alignment on tonearm_wood.png / tonearm_silver.png
     final pivotAlignment = isWalnut
         ? const Alignment(-0.003, -0.510)
         : const Alignment(0.0, -0.546);
 
-    // Groove tracking angle: outer rim ~0.34 rad -> inner runout ~0.55 rad
     final targetGrooveAngle = 0.34 + (trackProgress * 0.21);
+    final knobSize = math.min(52.0, math.max(38.0, width * 0.125));
+    final ink = isWalnut ? const Color(0xFFF3E2CC) : const Color(0xFF1F2730);
 
     return Container(
       width: width,
@@ -405,9 +389,9 @@ class _TurntablePlinthDeck extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.38),
-            blurRadius: 22,
-            offset: const Offset(0, 12),
+            color: Colors.black.withValues(alpha: 0.55),
+            blurRadius: 28,
+            offset: const Offset(0, 14),
           ),
         ],
       ),
@@ -425,7 +409,7 @@ class _TurntablePlinthDeck extends StatelessWidget {
               ),
             ),
 
-            // Subtle plinth edge bevel vignette
+            // Subtle plinth edge bevel
             Positioned.fill(
               child: IgnorePointer(
                 child: DecoratedBox(
@@ -433,7 +417,7 @@ class _TurntablePlinthDeck extends StatelessWidget {
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
                       color: isWalnut
-                          ? Colors.black.withValues(alpha: 0.35)
+                          ? Colors.black.withValues(alpha: 0.42)
                           : Colors.white.withValues(alpha: 0.55),
                       width: 1.5,
                     ),
@@ -442,7 +426,7 @@ class _TurntablePlinthDeck extends StatelessWidget {
               ),
             ),
 
-            // 2. Machined Strobe Platter Rim + Spinning Vinyl Disc + Dynamic Center Label
+            // 2. Machined Platter + Spinning Vinyl Disc + Dynamic Album Art Label
             Positioned(
               left: platterLeft,
               top: platterTop,
@@ -450,10 +434,10 @@ class _TurntablePlinthDeck extends StatelessWidget {
               height: platterSize,
               child: GestureDetector(
                 onTap: onTogglePlay,
+                onDoubleTap: onOpenLibrary,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    // Metallic platter base & strobe dots
                     Container(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
@@ -473,7 +457,6 @@ class _TurntablePlinthDeck extends StatelessWidget {
                         ],
                       ),
                     ),
-                    // Rotating strobe rim dots + real vinyl disc + album art label
                     RepaintBoundary(
                       child: ValueListenableBuilder<double>(
                         valueListenable: platterAngle,
@@ -502,41 +485,38 @@ class _TurntablePlinthDeck extends StatelessWidget {
                                   cacheWidth: 512,
                                 ),
                               ),
-                            // Center record label mapped cleanly to 34.6% of disc diameter
-                            SizedBox(
-                              width: platterSize * 0.325,
-                              height: platterSize * 0.325,
-                              child: ClipOval(
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    TrackArtworkImage(
-                                      track: track,
-                                      fallbackIcon: Icons.album,
-                                      fallbackAccent: const Color(0xFFE08A3C),
-                                    ),
-                                    // Subtle vinyl paper ring border
-                                    DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.38,
+                              SizedBox(
+                                width: platterSize * 0.325,
+                                height: platterSize * 0.325,
+                                child: ClipOval(
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      TrackArtworkImage(
+                                        track: track,
+                                        fallbackIcon: Icons.album,
+                                        fallbackAccent: const Color(0xFFE08A3C),
+                                      ),
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.38,
+                                            ),
+                                            width: 1.5,
                                           ),
-                                          width: 1.5,
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
                               ),
                             ],
                           ),
                         ),
                       ),
                     ),
-                    // Stationary metallic center spindle pin
                     Container(
                       width: platterSize * 0.042,
                       height: platterSize * 0.042,
@@ -558,136 +538,203 @@ class _TurntablePlinthDeck extends StatelessWidget {
               ),
             ),
 
-            // 3. Hardware Start/Stop + 33/45 Controls (bottom-left of plinth)
+            // 3. Strobe Pilot Lamp (top-left — tap to swap Walnut / Silver plinth!)
+            Positioned(
+              left: 12,
+              top: 12,
+              child: GestureDetector(
+                onTap: onToggleFinish,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isPlaying
+                            ? const Color(0xFFFF6D2E)
+                            : const Color(0xFF4B372C),
+                        border: Border.all(color: Colors.black54),
+                        boxShadow: isPlaying
+                            ? [
+                                BoxShadow(
+                                  color: const Color(
+                                    0xFFFF6D2E,
+                                  ).withValues(alpha: 0.85),
+                                  blurRadius: 10,
+                                  spreadRadius: 1,
+                                ),
+                              ]
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      isWalnut ? 'WALNUT' : 'SILVER',
+                      style: TextStyle(
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                        color: ink.withValues(alpha: 0.72),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // 4. Direct Plinth Controls (bottom-left: START/STOP, 33/45, CUE ◀ ▶)
             Positioned(
               left: 10,
-              bottom: 10,
-              child: Row(
+              bottom: 12,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _MachinedDeckButton(
-                    label: isPlaying ? 'STOP' : 'START',
-                    active: isPlaying,
-                    ledColor: const Color(0xFF39E87A),
-                    darkStyle: isWalnut,
-                    onTap: onTogglePlay,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _MachinedDeckButton(
+                        label: isPlaying ? 'STOP' : 'START',
+                        active: isPlaying,
+                        ledColor: const Color(0xFF39E87A),
+                        darkStyle: isWalnut,
+                        onTap: onTogglePlay,
+                      ),
+                      const SizedBox(width: 5),
+                      _MachinedDeckButton(
+                        label: '33',
+                        active: !rpm45,
+                        ledColor: const Color(0xFFFFA53B),
+                        darkStyle: isWalnut,
+                        compact: true,
+                        onTap: onSelect33,
+                      ),
+                      const SizedBox(width: 4),
+                      _MachinedDeckButton(
+                        label: '45',
+                        active: rpm45,
+                        ledColor: const Color(0xFFFFA53B),
+                        darkStyle: isWalnut,
+                        compact: true,
+                        onTap: onSelect45,
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 6),
-                  _MachinedDeckButton(
-                    label: '33',
-                    active: !rpm45,
-                    ledColor: const Color(0xFFFFA53B),
-                    darkStyle: isWalnut,
-                    compact: true,
-                    onTap: onSelect33,
-                  ),
-                  const SizedBox(width: 4),
-                  _MachinedDeckButton(
-                    label: '45',
-                    active: rpm45,
-                    ledColor: const Color(0xFFFFA53B),
-                    darkStyle: isWalnut,
-                    compact: true,
-                    onTap: onSelect45,
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _MachinedDeckButton(
+                        label: '◀ CUE',
+                        active: false,
+                        ledColor: const Color(0xFFFFA53B),
+                        darkStyle: isWalnut,
+                        compact: true,
+                        onTap: onPrevTrack,
+                      ),
+                      const SizedBox(width: 5),
+                      _MachinedDeckButton(
+                        label: 'CUE ▶',
+                        active: false,
+                        ledColor: const Color(0xFFFFA53B),
+                        darkStyle: isWalnut,
+                        compact: true,
+                        onTap: onNextTrack,
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
 
-            // Warm Amber Strobe Pilot Lamp (top-left)
+            // 5. Real Rotating Spun-Aluminum Knobs directly on the plinth (VOL + CRACKLE)
             Positioned(
-              left: 12,
-              top: 12,
-              child: Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isPlaying
-                      ? const Color(0xFFFF6D2E)
-                      : const Color(0xFF4B372C),
-                  border: Border.all(color: Colors.black54),
-                  boxShadow: isPlaying
-                      ? [
-                          BoxShadow(
-                            color: const Color(0xFFFF6D2E).withValues(alpha: 0.85),
-                            blurRadius: 10,
-                            spreadRadius: 1,
-                          ),
-                        ]
-                      : null,
-                ),
+              right: isLandscape ? width * 0.14 : 12,
+              bottom: 10,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  HardwareRotaryKnob(
+                    assetPath: VinylPlayerMedium._knobAsset,
+                    value: crackleLevel,
+                    min: 0.0,
+                    max: 0.65,
+                    size: knobSize,
+                    label: 'CRACKLE',
+                    labelColor: ink,
+                    onChanged: onCrackleChanged,
+                  ),
+                  const SizedBox(width: 10),
+                  HardwareRotaryKnob(
+                    assetPath: VinylPlayerMedium._knobAsset,
+                    value: volume,
+                    min: 0.0,
+                    max: 1.0,
+                    size: knobSize,
+                    label: 'VOLUME',
+                    labelColor: ink,
+                    onChanged: onVolumeChanged,
+                  ),
+                ],
               ),
             ),
 
-            // 4. Optional Studio Vertical Pitch Fader (Landscape right edge)
-            if (showSidePitchSlider)
+            // 6. Recessed Vertical Pitch Fader on right edge (Landscape)
+            if (isLandscape)
               Positioned(
                 right: 10,
-                top: height * 0.24,
+                top: height * 0.18,
                 bottom: 16,
-                width: 40,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: isWalnut ? 0.34 : 0.14),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.25),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        '${pitchPercent >= 0 ? '+' : ''}${pitchPercent.toStringAsFixed(0)}%',
-                        style: TextStyle(
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w800,
-                          fontFamily: 'monospace',
-                          color: isWalnut
-                              ? const Color(0xFFF5DFC5)
-                              : const Color(0xFF1F2833),
-                        ),
+                width: 38,
+                child: Column(
+                  children: [
+                    Text(
+                      '${pitchPercent >= 0 ? '+' : ''}${pitchPercent.toStringAsFixed(0)}%',
+                      style: TextStyle(
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w800,
+                        fontFamily: 'monospace',
+                        color: ink,
                       ),
-                      Expanded(
-                        child: RotatedBox(
-                          quarterTurns: 3,
-                          child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(
-                              trackHeight: 3,
-                              thumbShape: const RoundSliderThumbShape(
-                                enabledThumbRadius: 7,
-                              ),
-                              overlayShape: SliderComponentShape.noOverlay,
+                    ),
+                    Expanded(
+                      child: RotatedBox(
+                        quarterTurns: 3,
+                        child: SliderTheme(
+                          data: SliderTheme.of(context).copyWith(
+                            trackHeight: 3,
+                            thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 6.5,
                             ),
-                            child: Slider(
-                              value: pitchPercent,
-                              min: -8.0,
-                              max: 8.0,
-                              activeColor: const Color(0xFFE08A3C),
-                              inactiveColor: Colors.black38,
-                              onChanged: onPitchChanged,
-                            ),
+                            overlayShape: SliderComponentShape.noOverlay,
+                          ),
+                          child: Slider(
+                            value: pitchPercent,
+                            min: -8.0,
+                            max: 8.0,
+                            activeColor: const Color(0xFFE08A3C),
+                            inactiveColor: Colors.black45,
+                            onChanged: onPitchChanged,
                           ),
                         ),
                       ),
-                      Text(
-                        'PITCH',
-                        style: TextStyle(
-                          fontSize: 7.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
-                          color: isWalnut
-                              ? const Color(0xFFDDC5A8)
-                              : const Color(0xFF394452),
-                        ),
+                    ),
+                    Text(
+                      'PITCH',
+                      style: TextStyle(
+                        fontSize: 7.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.5,
+                        color: ink.withValues(alpha: 0.8),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
 
-            // 5. Real Articulated Tonearm pivoting around its exact gimbal center!
+            // 7. Articulated Tonearm (Tap = needle drop Play/Pause; Drag = real groove seek!)
             Positioned(
               right: armRight,
               top: armTop,
@@ -696,6 +743,10 @@ class _TurntablePlinthDeck extends StatelessWidget {
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
                 onTap: onTogglePlay,
+                onHorizontalDragUpdate: (d) {
+                  // Drag left toward center spindle = seek forward; right = seek back
+                  onGrooveDrag(-d.delta.dx / (platterSize * 0.55));
+                },
                 child: AnimatedBuilder(
                   animation: armAnimation,
                   builder: (context, child) {
@@ -771,11 +822,11 @@ class _MachinedDeckButton extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 8 : 11,
-          vertical: 6,
+          horizontal: compact ? 7.5 : 10,
+          vertical: 5.5,
         ),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(5),
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -799,27 +850,29 @@ class _MachinedDeckButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: active ? ledColor : Colors.black38,
-                boxShadow: active
-                    ? [
-                        BoxShadow(
-                          color: ledColor.withValues(alpha: 0.75),
-                          blurRadius: 5,
-                        ),
-                      ]
-                    : null,
+            if (active || !compact) ...[
+              Container(
+                width: 5.5,
+                height: 5.5,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: active ? ledColor : Colors.black38,
+                  boxShadow: active
+                      ? [
+                          BoxShadow(
+                            color: ledColor.withValues(alpha: 0.75),
+                            blurRadius: 5,
+                          ),
+                        ]
+                      : null,
+                ),
               ),
-            ),
-            const SizedBox(width: 5),
+              const SizedBox(width: 5),
+            ],
             Text(
               label,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 9.5,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.6,
                 color: darkStyle
@@ -829,422 +882,6 @@ class _MachinedDeckButton extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _VinylSleeveStrip extends StatelessWidget {
-  const _VinylSleeveStrip({
-    required this.stage,
-    required this.finish,
-    required this.crackleLevel,
-    required this.pitchPercent,
-    required this.onToggleFinish,
-    required this.onCrackleChanged,
-    required this.onPitchChanged,
-  });
-
-  final MediumStageContext stage;
-  final _TurntableFinish finish;
-  final double crackleLevel;
-  final double pitchPercent;
-  final VoidCallback onToggleFinish;
-  final ValueChanged<double> onCrackleChanged;
-  final ValueChanged<double> onPitchChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final playback = stage.playback;
-    final track = playback.currentTrack;
-    final totalMs = math.max(1, playback.duration.inMilliseconds);
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF282320), Color(0xFF1A1715)],
-        ),
-        border: Border.all(color: const Color(0xFF4B423B)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.28),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              // Record jacket thumbnail (tap opens library)
-              GestureDetector(
-                onTap: stage.openLibrary,
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.white24),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(5),
-                    child: TrackArtworkImage(
-                      track: track,
-                      fallbackIcon: Icons.album,
-                      fallbackAccent: const Color(0xFFE08A3C),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      track?.title ?? 'Drop Needle or Pick Record',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFF6EFE6),
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    ValueListenableBuilder<Duration>(
-                      valueListenable: stage.positionListenable,
-                      builder: (context, pos, _) => Text(
-                        '${track?.artist ?? 'Mixtape'} · '
-                        '${formatHardwareTime(pos)} / '
-                        '${formatHardwareTime(playback.duration)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFFBBA998),
-                          fontSize: 11,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(
-                  Icons.skip_previous,
-                  color: Color(0xFFF1E6D8),
-                ),
-                onPressed: () {
-                  stage.tactile.trigger(TactileEvent.click);
-                  unawaited(stage.audioHandler.skipToPrevious());
-                },
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.skip_next, color: Color(0xFFF1E6D8)),
-                onPressed: () {
-                  stage.tactile.trigger(TactileEvent.click);
-                  unawaited(stage.audioHandler.skipToNext());
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          // Groove progress scrub slider (scoped to positionListenable)
-          ValueListenableBuilder<Duration>(
-            valueListenable: stage.positionListenable,
-            builder: (context, pos, _) {
-              final livePosMs = pos.inMilliseconds.clamp(0, totalMs);
-              return SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 3,
-                  thumbShape: const RoundSliderThumbShape(
-                    enabledThumbRadius: 6,
-                  ),
-                  overlayShape: SliderComponentShape.noOverlay,
-                ),
-                child: Slider(
-                  value: livePosMs.toDouble(),
-                  min: 0,
-                  max: totalMs.toDouble(),
-                  activeColor: const Color(0xFFE08A3C),
-                  inactiveColor: Colors.white12,
-                  onChanged: (v) {
-                    unawaited(
-                      stage.audioHandler.seek(
-                        Duration(milliseconds: v.round()),
-                      ),
-                    );
-                  },
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 6),
-          // Crackle + Pitch + Plinth Finish row
-          Row(
-            children: [
-              const Icon(Icons.grain, size: 14, color: Color(0xFFD6A87C)),
-              const SizedBox(width: 4),
-              const Text(
-                'Dust',
-                style: TextStyle(
-                  color: Color(0xFFDCCBB9),
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Expanded(
-                child: SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 2.5,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 5.5,
-                    ),
-                    overlayShape: SliderComponentShape.noOverlay,
-                  ),
-                  child: Slider(
-                    value: crackleLevel.clamp(0.0, 0.75),
-                    min: 0.0,
-                    max: 0.75,
-                    activeColor: const Color(0xFFE08A3C),
-                    inactiveColor: Colors.white12,
-                    onChanged: onCrackleChanged,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              const Text(
-                'Pitch',
-                style: TextStyle(
-                  color: Color(0xFFDCCBB9),
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Expanded(
-                child: SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 2.5,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 5.5,
-                    ),
-                    overlayShape: SliderComponentShape.noOverlay,
-                  ),
-                  child: Slider(
-                    value: pitchPercent,
-                    min: -8.0,
-                    max: 8.0,
-                    activeColor: const Color(0xFFE08A3C),
-                    inactiveColor: Colors.white12,
-                    onChanged: onPitchChanged,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              GestureDetector(
-                onTap: onToggleFinish,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    color: Colors.white.withValues(alpha: 0.1),
-                    border: Border.all(color: Colors.white24),
-                  ),
-                  child: Text(
-                    finish == _TurntableFinish.walnut ? 'Walnut' : 'Silver',
-                    style: const TextStyle(
-                      color: Color(0xFFF6EFE6),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _VinylLandscapeSidePanel extends StatelessWidget {
-  const _VinylLandscapeSidePanel({
-    required this.stage,
-    required this.finish,
-    required this.crackleLevel,
-    required this.onToggleFinish,
-    required this.onCrackleChanged,
-  });
-
-  final MediumStageContext stage;
-  final _TurntableFinish finish;
-  final double crackleLevel;
-  final VoidCallback onToggleFinish;
-  final ValueChanged<double> onCrackleChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final playback = stage.playback;
-    final track = playback.currentTrack;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF282320), Color(0xFF191614)],
-        ),
-        border: Border.all(color: const Color(0xFF4B423B)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Text(
-                'SLEEVE',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
-                  color: Color(0xFFD6A87C),
-                ),
-              ),
-              const Spacer(),
-              GestureDetector(
-                onTap: onToggleFinish,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    color: Colors.white10,
-                    border: Border.all(color: Colors.white24),
-                  ),
-                  child: Text(
-                    finish == _TurntableFinish.walnut ? 'Walnut' : 'Silver',
-                    style: const TextStyle(
-                      color: Color(0xFFF6EFE6),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: GestureDetector(
-              onTap: stage.openLibrary,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: TrackArtworkImage(
-                  track: track,
-                  fallbackIcon: Icons.album,
-                  fallbackAccent: const Color(0xFFE08A3C),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            track?.title ?? 'No Record',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Color(0xFFF6EFE6),
-              fontWeight: FontWeight.w800,
-              fontSize: 12.5,
-            ),
-          ),
-          Text(
-            track?.artist ?? 'Select in Library',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Color(0xFFBBA998), fontSize: 11),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(
-                  Icons.skip_previous,
-                  color: Color(0xFFF1E6D8),
-                ),
-                onPressed: () {
-                  stage.tactile.trigger(TactileEvent.click);
-                  unawaited(stage.audioHandler.skipToPrevious());
-                },
-              ),
-              ValueListenableBuilder<Duration>(
-                valueListenable: stage.positionListenable,
-                builder: (context, pos, _) => Text(
-                  formatHardwareTime(pos),
-                  style: const TextStyle(
-                    color: Color(0xFFE08A3C),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.skip_next, color: Color(0xFFF1E6D8)),
-                onPressed: () {
-                  stage.tactile.trigger(TactileEvent.click);
-                  unawaited(stage.audioHandler.skipToNext());
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              const Icon(Icons.grain, size: 13, color: Color(0xFFD6A87C)),
-              const SizedBox(width: 4),
-              Expanded(
-                child: SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 2.5,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 5.5,
-                    ),
-                    overlayShape: SliderComponentShape.noOverlay,
-                  ),
-                  child: Slider(
-                    value: crackleLevel.clamp(0.0, 0.75),
-                    min: 0.0,
-                    max: 0.75,
-                    activeColor: const Color(0xFFE08A3C),
-                    inactiveColor: Colors.white12,
-                    onChanged: onCrackleChanged,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

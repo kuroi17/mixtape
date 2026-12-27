@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:mixtape/core/audio/dsp_profile.dart';
 
 class PlatformWebAudioPlayer {
   void init() {}
@@ -21,6 +22,14 @@ class PlatformWebAudioPlayer {
   void setVolume(double volume) {}
 
   void setSpeed(double speed) {}
+
+  void applyDsp(DspProfile profile) {}
+
+  void syncAmbientTexture(String? assetPath, double volume, bool isPlaying) {}
+
+  void playSfx(String assetPath, double volume) {}
+
+  bool readSpectrum(Float32List outBins, List<double> outStereoLr) => false;
 
   Duration get position => Duration.zero;
 

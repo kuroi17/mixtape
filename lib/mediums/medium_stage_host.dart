@@ -14,9 +14,9 @@ import 'package:mixtape/shell/hub/medium_hub_screen.dart';
 import 'package:mixtape/shell/library/shared_library_sheet.dart';
 import 'package:mixtape/shell/settings/settings_screen.dart';
 
-/// Hosts the active [MediumDefinition], automatically switching between its
-/// dedicated Portrait and Landscape layouts with zero audio interruption while
-/// providing a subtle, non-intrusive Y2K chrome edge dock for fast navigation.
+/// Hosts the active [MediumDefinition] cleanly over the cassette wall with
+/// minimal floating corner icon triggers (zero pill bar container, zero
+/// RenderFlex overflow).
 class MediumStageHost extends ConsumerStatefulWidget {
   const MediumStageHost({super.key, required this.mediumId});
 
@@ -27,7 +27,6 @@ class MediumStageHost extends ConsumerStatefulWidget {
 }
 
 class _MediumStageHostState extends ConsumerState<MediumStageHost> {
-  bool _dockExpanded = true;
   late String _activeMediumId = widget.mediumId;
   final FocusNode _keyboardFocusNode = FocusNode();
 
@@ -90,7 +89,6 @@ class _MediumStageHostState extends ConsumerState<MediumStageHost> {
       return KeyEventResult.handled;
     }
 
-    // Quick-switch mediums 1..9, 0 -> index 0..9
     final digitIndex = _digitKeyToMediumIndex(key);
     if (digitIndex != null && digitIndex < MediumRegistry.all.length) {
       final target = MediumRegistry.all[digitIndex];
@@ -137,8 +135,6 @@ class _MediumStageHostState extends ConsumerState<MediumStageHost> {
     if (nav.canPop()) {
       nav.pop();
     } else {
-      // Returning users launch directly into their last used deck as the root
-      // route; swap cleanly to the Hero Carousel while audio stays live.
       unawaited(
         nav.pushReplacement(
           MaterialPageRoute<void>(builder: (_) => const MediumHubScreen()),
@@ -184,31 +180,61 @@ class _MediumStageHostState extends ConsumerState<MediumStageHost> {
       child: Scaffold(
         body: AeroMeshBackground(
           child: SafeArea(
-            child: OrientationBuilder(
-              builder: (context, orientation) {
-                final isLandscape = orientation == Orientation.landscape;
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isLandscape = constraints.maxWidth > constraints.maxHeight;
+                final isTiny = constraints.maxHeight < 120;
 
                 return Column(
                   children: [
-                    _StageEdgeChromeBar(
-                      medium: medium,
-                      dspBypass: settings.dspBypassEnabled,
-                      expanded: _dockExpanded,
-                      isLandscape: isLandscape,
-                      onToggleExpanded: () {
-                        tactile.trigger(TactileEvent.wheelTick);
-                        setState(() => _dockExpanded = !_dockExpanded);
-                      },
-                      onBackToHub: _returnToHub,
-                      onOpenLibrary: _openLibrarySheet,
-                      onToggleBypass: () {
-                        tactile.trigger(TactileEvent.click);
-                        unawaited(
-                          settingsCtrl.setDspBypass(!settings.dspBypassEnabled),
-                        );
-                      },
-                      onOpenSettings: _openSettings,
-                    ),
+                    if (!isTiny)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          12,
+                          isLandscape ? 4 : 8,
+                          12,
+                          2,
+                        ),
+                        child: Row(
+                          children: [
+                            FloatingIconTrigger(
+                              icon: Icons.arrow_back_rounded,
+                              tooltip: 'Switch Deck',
+                              onPressed: _returnToHub,
+                            ),
+                            const Spacer(),
+                            FloatingIconTrigger(
+                              icon: Icons.library_music_rounded,
+                              tooltip: 'Library & Playlists',
+                              onPressed: _openLibrarySheet,
+                            ),
+                            const SizedBox(width: 8),
+                            FloatingIconTrigger(
+                              icon: Icons.graphic_eq_rounded,
+                              tooltip: settings.dspBypassEnabled
+                                  ? 'Clean Audio (Tap for Hardware DSP)'
+                                  : 'Hardware DSP Active (Tap for Clean)',
+                              ledColor: settings.dspBypassEnabled
+                                  ? AeroColors.ledOff
+                                  : AeroColors.ledGreen,
+                              onPressed: () {
+                                tactile.trigger(TactileEvent.click);
+                                unawaited(
+                                  settingsCtrl.setDspBypass(
+                                    !settings.dspBypassEnabled,
+                                  ),
+                                );
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                            FloatingIconTrigger(
+                              icon: Icons.settings_rounded,
+                              tooltip: 'Settings',
+                              onPressed: _openSettings,
+                            ),
+                          ],
+                        ),
+                      ),
                     Expanded(
                       child: isLandscape
                           ? medium.buildLandscape(context, stageContext)
@@ -219,104 +245,6 @@ class _MediumStageHostState extends ConsumerState<MediumStageHost> {
               },
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StageEdgeChromeBar extends StatelessWidget {
-  const _StageEdgeChromeBar({
-    required this.medium,
-    required this.dspBypass,
-    required this.expanded,
-    required this.isLandscape,
-    required this.onToggleExpanded,
-    required this.onBackToHub,
-    required this.onOpenLibrary,
-    required this.onToggleBypass,
-    required this.onOpenSettings,
-  });
-
-  final MediumDefinition medium;
-  final bool dspBypass;
-  final bool expanded;
-  final bool isLandscape;
-  final VoidCallback onToggleExpanded;
-  final VoidCallback onBackToHub;
-  final VoidCallback onOpenLibrary;
-  final VoidCallback onToggleBypass;
-  final VoidCallback onOpenSettings;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!expanded) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-        child: Row(
-          children: [
-            ChromePillButton(
-              compact: true,
-              icon: Icons.grid_view_rounded,
-              label: medium.name,
-              ledColor: dspBypass ? AeroColors.ledOff : AeroColors.ledGreen,
-              onPressed: onToggleExpanded,
-            ),
-            const Spacer(),
-            ChromeIconButton(
-              size: 34,
-              tooltip: 'Open Library & Queue',
-              icon: Icons.library_music,
-              onPressed: onOpenLibrary,
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(12, isLandscape ? 4 : 8, 12, 4),
-      child: AeroSurface(
-        borderRadius: 999,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        child: Row(
-          children: [
-            ChromePillButton(
-              compact: true,
-              icon: Icons.view_carousel_rounded,
-              label: 'Decks',
-              onPressed: onBackToHub,
-            ),
-            const SizedBox(width: 6),
-            ChromePillButton(
-              compact: true,
-              icon: Icons.library_music,
-              label: 'Library',
-              onPressed: onOpenLibrary,
-            ),
-            const Spacer(),
-            ChromePillButton(
-              compact: true,
-              label: dspBypass ? 'Clean' : 'DSP',
-              selected: !dspBypass,
-              ledColor: dspBypass ? AeroColors.ledOff : AeroColors.ledGreen,
-              onPressed: onToggleBypass,
-            ),
-            const SizedBox(width: 6),
-            ChromeIconButton(
-              size: 34,
-              tooltip: 'Settings',
-              icon: Icons.settings,
-              onPressed: onOpenSettings,
-            ),
-            const SizedBox(width: 4),
-            ChromeIconButton(
-              size: 34,
-              tooltip: 'Minimize HUD',
-              icon: Icons.expand_less,
-              onPressed: onToggleExpanded,
-            ),
-          ],
         ),
       ),
     );
