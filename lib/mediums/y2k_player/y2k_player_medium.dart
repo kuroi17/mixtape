@@ -29,24 +29,27 @@ class Y2kPlayerMedium extends MediumDefinition {
   static const DspProfile tinySpeakerProfile = DspProfile(
     id: 'y2k_tiny_speaker',
     name: 'Y2K Tiny Speaker',
-    lowCutHz: 320,
+    lowCutHz: 360,
     biquadEnabled: true,
     biquadMode: BiquadMode.bandPass,
-    biquadFrequencyHz: 1600,
-    biquadResonance: 1.45,
-    biquadWet: 0.94,
+    biquadFrequencyHz: 1650,
+    biquadResonance: 1.65,
+    biquadWet: 1.0,
     eqEnabled: true,
-    eqBassGain: 0.36,
-    eqMidGain: 1.62,
-    eqTrebleGain: 0.58,
+    eqSubGain: 0.04,
+    eqBassGain: 0.08,
+    eqLowMidGain: 0.65,
+    eqMidGain: 1.95,
+    eqPresenceGain: 2.15,
+    eqTrebleGain: 0.28,
     saturationEnabled: true,
-    saturationAmount: 0.22,
-    saturationWet: 0.34,
+    saturationAmount: 0.30,
+    saturationWet: 0.44,
     reverbEnabled: true,
-    reverbRoomSize: 0.22,
+    reverbRoomSize: 0.24,
     reverbDamp: 0.68,
     reverbWidth: 0.55,
-    reverbWet: 0.14,
+    reverbWet: 0.16,
   );
 
   @override
@@ -236,7 +239,7 @@ class _Y2kPlayerStageState extends State<_Y2kPlayerStage> {
 
   Widget _buildPortrait(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
       child: Center(
         child: LayoutBuilder(
           builder: (context, constraints) {

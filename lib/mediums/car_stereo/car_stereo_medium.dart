@@ -1,21 +1,20 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
+import 'package:mixtape/mediums/shared/hardware_key_cue.dart';
 import 'package:mixtape/mediums/shared/hardware_knob.dart';
 
-/// Wave 2 Medium 4: JDM Car Stereo Pro-Deck (Late 1990s / Early 2000s).
+/// Wave 2 Medium 4: Single-DIN Car Stereo Head Unit (Late 1990s / Early 2000s).
 ///
-/// 100% pure floating authentic hardware (zero fake lower dashboard boxes, zero
-/// VFD overflow):
-/// - `chassis_pioneer_vfd.png` with overflow-proof CustomPainter dot-matrix VFD,
-///   real rotating `knob_car_dial.png` overlaid directly on the circular dial,
-///   and backlit interactive hitboxes on every real headunit key.
-/// - Portrait pairs cleanly with the authentic Pinterest Pioneer wireless car
-///   remote cutout (`car_remote_cutout.png`) for comfortable vertical thumb use.
+/// Solo Hero Authentic Hardware (zero redundant remote or lower Flutter box):
+/// - Full-width authentic Pioneer VFD headunit (`chassis_pioneer_vfd.png`)
+/// - Overflow-proof CustomPainter cyan dot-matrix VFD (`TRK`, spectrum, marquee)
+/// - Large rotating `HardwareRotaryKnob` (`knob_car_dial.png`) on the real center dial
+/// - Clearly emphasized backlit cyan LED keys directly over the headunit buttons
 class CarStereoMedium extends MediumDefinition {
   const CarStereoMedium();
 
@@ -23,32 +22,6 @@ class CarStereoMedium extends MediumDefinition {
       'assets/mediums/car_stereo/chassis_pioneer_vfd.png';
   static const String _knobAsset =
       'assets/mediums/car_stereo/knob_car_dial.png';
-  static const String _remoteAsset =
-      'assets/mediums/car_stereo/car_remote_cutout.png';
-
-  static const DspProfile loudCabinProfile = DspProfile(
-    id: 'car_stereo_loud',
-    name: 'Car Stereo Cabin Loudness',
-    eqEnabled: true,
-    eqBassGain: 1.95,
-    eqMidGain: 0.70,
-    eqTrebleGain: 1.42,
-    bassBoostEnabled: true,
-    bassBoostAmount: 6.5,
-    bassBoostWet: 0.85,
-    reverbEnabled: true,
-    reverbRoomSize: 0.24,
-    reverbDamp: 0.78,
-    reverbWidth: 0.90,
-    reverbWet: 0.24,
-    echoEnabled: true,
-    echoDelaySec: 0.032,
-    echoDecay: 0.18,
-    echoWet: 0.16,
-    saturationEnabled: true,
-    saturationAmount: 0.20,
-    saturationWet: 0.34,
-  );
 
   @override
   String get id => 'car_stereo';
@@ -57,23 +30,23 @@ class CarStereoMedium extends MediumDefinition {
   String get name => 'Car Stereo';
 
   @override
-  String get eraLabel => '1990s–2000s Dash';
+  String get eraLabel => '1999 Single-DIN';
 
   @override
   String get shortDescription =>
-      'Authentic JDM head unit with live VFD spectrum, rotary volume dial & cabin EQ.';
+      'Blue-ring single-DIN headunit with live cyan VFD & direct backlit keys.';
 
   @override
-  String get audioCharacterLabel => 'Deep cabin sub-bass · Crisp dash tweeters';
+  String get audioCharacterLabel => 'Punchy V-curve cabin bass & bright highs';
 
   @override
   MediumWave get wave => MediumWave.wave2;
 
   @override
-  IconData get icon => Icons.directions_car_filled;
+  IconData get icon => Icons.directions_car;
 
   @override
-  Color get accentColor => const Color(0xFF28D8A3);
+  Color get accentColor => const Color(0xFF39F5FF);
 
   @override
   DspProfile get defaultDspProfile => DspPresets.carStereo;
@@ -103,19 +76,9 @@ class _CarStereoStage extends StatefulWidget {
 }
 
 class _CarStereoStageState extends State<_CarStereoStage> {
-  bool _loudnessOn = false;
-  bool _bassBoostOn = false;
-  bool _attenuated = false;
-  double _preAttVolume = 0.85;
-  int _displayMode = 0; // 0 = VFD Spectrum + Track, 1 = Large Time
-  String? _pressedKey;
-
-  void _flashKey(String id) {
-    setState(() => _pressedKey = id);
-    Timer(const Duration(milliseconds: 140), () {
-      if (mounted && _pressedKey == id) setState(() => _pressedKey = null);
-    });
-  }
+  bool _loudnessOn = true;
+  bool _bassBoostOn = true;
+  int _displayMode = 0; // 0: Track + Spectrum, 1: Time + Status
 
   void _togglePlayPause() {
     widget.stage.tactile.trigger(TactileEvent.heavySwitch);
@@ -129,8 +92,14 @@ class _CarStereoStageState extends State<_CarStereoStage> {
   void _toggleLoudness() {
     widget.stage.tactile.trigger(TactileEvent.click);
     setState(() => _loudnessOn = !_loudnessOn);
+    final current = widget.stage.dsp.profile;
     widget.stage.audioEngine.applyDspProfile(
-      _loudnessOn ? CarStereoMedium.loudCabinProfile : DspPresets.carStereo,
+      current.copyWith(
+        eqEnabled: true,
+        eqBassGain: _loudnessOn ? 2.15 : 1.55,
+        eqMidGain: _loudnessOn ? 0.68 : 0.95,
+        eqTrebleGain: _loudnessOn ? 2.05 : 1.35,
+      ),
     );
   }
 
@@ -141,32 +110,13 @@ class _CarStereoStageState extends State<_CarStereoStage> {
     widget.stage.audioEngine.applyDspProfile(
       current.copyWith(
         bassBoostEnabled: true,
-        bassBoostAmount: _bassBoostOn ? 7.5 : 4.5,
-        bassBoostWet: _bassBoostOn ? 0.90 : 0.72,
+        bassBoostAmount: _bassBoostOn ? 7.5 : 3.5,
+        bassBoostWet: _bassBoostOn ? 0.90 : 0.55,
       ),
     );
   }
 
-  void _toggleAttenuate() {
-    widget.stage.tactile.trigger(TactileEvent.click);
-    if (_attenuated) {
-      setState(() => _attenuated = false);
-      widget.stage.audioEngine.setVolume(_preAttVolume);
-    } else {
-      _preAttVolume = widget.stage.playback.volume.clamp(0.2, 1.0);
-      setState(() => _attenuated = true);
-      widget.stage.audioEngine.setVolume(0.15);
-    }
-  }
-
-  void _adjustVolume(double delta) {
-    widget.stage.tactile.trigger(TactileEvent.wheelTick);
-    setState(() => _attenuated = false);
-    final next = (widget.stage.playback.volume + delta).clamp(0.0, 1.0);
-    widget.stage.audioEngine.setVolume(next);
-  }
-
-  void _stepPreset(int delta) {
+  void _stepTrack(int delta) {
     widget.stage.tactile.trigger(TactileEvent.click);
     if (delta > 0) {
       unawaited(widget.stage.audioHandler.skipToNext());
@@ -183,32 +133,26 @@ class _CarStereoStageState extends State<_CarStereoStage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.isLandscape) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-        child: Center(child: _buildAuthenticHeadunit(maxWidth: 920)),
-      );
-    }
-
-    // Vertical (Portrait): Floating full-width Headunit + Authentic Pioneer IR Remote below
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-      child: Column(
-        children: [
-          _buildAuthenticHeadunit(maxWidth: 540),
-          const SizedBox(height: 18),
-          Expanded(
-            child: Center(child: _buildAuthenticCarRemote()),
-          ),
-        ],
+      padding: EdgeInsets.symmetric(
+        horizontal: widget.isLandscape ? 14 : 4,
+        vertical: 8,
+      ),
+      child: Center(
+        child: _buildAuthenticHeadunit(
+          maxWidth: widget.isLandscape ? 940 : 620,
+        ),
       ),
     );
   }
 
-  /// Authentic JDM Car Stereo Headunit (`chassis_pioneer_vfd.png`, 697x218)
-  /// with overflow-proof CustomPainter VFD, real rotating knob directly on the
-  /// circular dial, and interactive touch zones over every real headunit button.
+  /// Solo Hero JDM Car Stereo Headunit (`chassis_pioneer_vfd.png`, 697x218)
+  /// with overflow-proof VFD, rotating center dial, and bold backlit direct keys.
   Widget _buildAuthenticHeadunit({required double maxWidth}) {
+    final playback = widget.stage.playback;
+    final isPlaying = playback.isPlaying;
+    const cyan = Color(0xFF39F5FF);
+
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
       child: AspectRatio(
@@ -217,16 +161,16 @@ class _CarStereoStageState extends State<_CarStereoStage> {
           builder: (context, constraints) {
             final w = constraints.maxWidth;
             final h = constraints.maxHeight;
-            final dialSize = h * 0.56;
+            final dialSize = h * 0.58;
 
             return Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.60),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
+                    color: Colors.black.withValues(alpha: 0.64),
+                    blurRadius: 28,
+                    offset: const Offset(0, 12),
                   ),
                 ],
               ),
@@ -243,19 +187,25 @@ class _CarStereoStageState extends State<_CarStereoStage> {
                     ),
                   ),
 
-                  // 2. Overflow-Proof Live Dot-Matrix VFD Window
+                  // 2. Overflow-Proof Live Dot-Matrix VFD Window (tap to cycle display)
                   Positioned(
                     left: w * 0.530,
                     top: h * 0.312,
                     width: w * 0.370,
                     height: h * 0.348,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: _buildLiveVfdWindow(),
+                    child: GestureDetector(
+                      onTap: () {
+                        widget.stage.tactile.trigger(TactileEvent.click);
+                        setState(() => _displayMode = (_displayMode + 1) % 2);
+                      },
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: _buildLiveVfdWindow(),
+                      ),
                     ),
                   ),
 
-                  // 3. Real Rotating Knob Cutout mounted dead-center on the headunit dial
+                  // 3. Large Real Rotating Volume Dial (drag = Vol, tap = Play/Pause)
                   Positioned(
                     left: w * 0.382 - dialSize / 2,
                     top: h * 0.485 - dialSize / 2,
@@ -263,12 +213,11 @@ class _CarStereoStageState extends State<_CarStereoStage> {
                     height: dialSize,
                     child: HardwareRotaryKnob(
                       assetPath: CarStereoMedium._knobAsset,
-                      value: widget.stage.playback.volume,
+                      value: playback.volume,
                       size: dialSize,
-                      indicatorColor: const Color(0xFF39F5FF),
+                      indicatorColor: cyan,
                       onTap: _togglePlayPause,
                       onChanged: (v) {
-                        setState(() => _attenuated = false);
                         widget.stage.audioEngine.setVolume(v);
                         widget.stage.tactile.trigger(
                           TactileEvent.wheelTick,
@@ -278,178 +227,124 @@ class _CarStereoStageState extends State<_CarStereoStage> {
                     ),
                   ),
 
-                  // 4. Direct Hardware Button Hitboxes with subtle cyan LED press flash
-                  _headunitHit(
-                    id: 'src',
-                    left: w * 0.050,
-                    top: h * 0.60,
-                    width: w * 0.058,
-                    height: h * 0.19,
-                    onTap: () {
-                      widget.stage.tactile.trigger(TactileEvent.click);
-                      widget.stage.openLibrary();
-                    },
-                  ),
-                  _headunitHit(
-                    id: 'disp',
-                    left: w * 0.148,
-                    top: h * 0.38,
-                    width: w * 0.062,
-                    height: h * 0.21,
-                    onTap: () {
-                      widget.stage.tactile.trigger(TactileEvent.click);
-                      setState(() => _displayMode = (_displayMode + 1) % 2);
-                    },
-                  ),
-                  _headunitHit(
-                    id: 'band',
-                    left: w * 0.540,
-                    top: h * 0.69,
-                    width: w * 0.064,
-                    height: h * 0.18,
-                    onTap: () => _stepPreset(-1),
-                  ),
-                  _headunitHit(
-                    id: 'ent',
-                    left: w * 0.618,
-                    top: h * 0.69,
-                    width: w * 0.064,
-                    height: h * 0.18,
-                    onTap: _togglePlayPause,
-                  ),
-                  _headunitHit(
-                    id: 'eq',
-                    left: w * 0.692,
-                    top: h * 0.69,
-                    width: w * 0.064,
-                    height: h * 0.18,
-                    active: _loudnessOn,
-                    onTap: _toggleLoudness,
-                  ),
-                  _headunitHit(
-                    id: 'eqex',
-                    left: w * 0.764,
-                    top: h * 0.69,
-                    width: w * 0.066,
-                    height: h * 0.18,
-                    active: _bassBoostOn,
-                    onTap: _toggleBass,
-                  ),
-                  _headunitHit(
-                    id: 'open',
-                    left: w * 0.836,
-                    top: h * 0.69,
-                    width: w * 0.064,
-                    height: h * 0.18,
-                    onTap: () => _stepPreset(1),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _headunitHit({
-    required String id,
-    required double left,
-    required double top,
-    required double width,
-    required double height,
-    required VoidCallback onTap,
-    bool active = false,
-  }) {
-    final lit = _pressedKey == id || active;
-    return Positioned(
-      left: left,
-      top: top,
-      width: width,
-      height: height,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          _flashKey(id);
-          onTap();
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(4),
-            color: lit
-                ? const Color(0xFF39F5FF).withValues(alpha: 0.22)
-                : Colors.transparent,
-            border: lit
-                ? Border.all(
-                    color: const Color(0xFF39F5FF).withValues(alpha: 0.65),
-                    width: 1,
-                  )
-                : null,
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Authentic Pioneer CXC5719 Wireless Car Remote Cutout (`297x523`) with
-  /// direct tactile button mapping for vertical phone control.
-  Widget _buildAuthenticCarRemote() {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 340),
-      child: AspectRatio(
-        aspectRatio: 297.0 / 523.0,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final w = constraints.maxWidth;
-            final h = constraints.maxHeight;
-
-            return Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    blurRadius: 24,
-                    offset: const Offset(0, 12),
-                  ),
-                ],
-              ),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: RepaintBoundary(
-                      child: Image.asset(
-                        CarStereoMedium._remoteAsset,
-                        fit: BoxFit.fill,
-                        cacheWidth: 420,
-                      ),
+                  // 4. Clearly Emphasized Direct Hardware Keys on the Headunit Faceplate
+                  // Left SRC -> Library
+                  Positioned(
+                    left: w * 0.044,
+                    top: h * 0.58,
+                    width: w * 0.078,
+                    height: h * 0.22,
+                    child: HardwareKeyCue(
+                      label: 'LIB',
+                      accent: cyan,
+                      onTap: () {
+                        widget.stage.tactile.trigger(TactileEvent.click);
+                        widget.stage.openLibrary();
+                      },
                     ),
                   ),
-                  // VOLUME - / +
-                  _remoteHit('vol-', w * 0.12, h * 0.12, w * 0.26, h * 0.11, () => _adjustVolume(-0.08)),
-                  _remoteHit('vol+', w * 0.62, h * 0.12, w * 0.26, h * 0.11, () => _adjustVolume(0.08)),
-                  // B (ESCAPE -> Clean/DSP) & ATT (Mute/Dim)
-                  _remoteHit('att', w * 0.64, h * 0.26, w * 0.22, h * 0.10, _toggleAttenuate),
-                  // D-Pad: UP / DOWN / PREV / NEXT / SELECT (Play/Pause)
-                  _remoteHit('up', w * 0.38, h * 0.26, w * 0.24, h * 0.10, () => _stepPreset(-1)),
-                  _remoteHit('prev', w * 0.13, h * 0.38, w * 0.25, h * 0.10, () => _stepPreset(-1)),
-                  _remoteHit('sel', w * 0.38, h * 0.38, w * 0.24, h * 0.10, _togglePlayPause),
-                  _remoteHit('next', w * 0.62, h * 0.38, w * 0.25, h * 0.10, () => _stepPreset(1)),
-                  _remoteHit('dn', w * 0.38, h * 0.50, w * 0.24, h * 0.10, () => _stepPreset(1)),
-                  // F (FUNCTION -> BASS+) & A (AUDIO -> LOUD)
-                  _remoteHit('func', w * 0.13, h * 0.51, w * 0.23, h * 0.10, _toggleBass),
-                  _remoteHit('audio', w * 0.64, h * 0.51, w * 0.23, h * 0.10, _toggleLoudness),
-                  // Bottom Row: SRC (Library), PAUSE/PLAY, DISP
-                  _remoteHit('rsrc', w * 0.11, h * 0.63, w * 0.25, h * 0.12, () {
-                    widget.stage.tactile.trigger(TactileEvent.click);
-                    widget.stage.openLibrary();
-                  }),
-                  _remoteHit('rplay', w * 0.38, h * 0.63, w * 0.24, h * 0.12, _togglePlayPause),
-                  _remoteHit('rdisp', w * 0.64, h * 0.63, w * 0.25, h * 0.12, () {
-                    widget.stage.tactile.trigger(TactileEvent.click);
-                    setState(() => _displayMode = (_displayMode + 1) % 2);
-                  }),
+                  // Left 3 round blue buttons -> PREV | PLAY/PAUSE | NEXT
+                  Positioned(
+                    left: w * 0.128,
+                    top: h * 0.36,
+                    width: w * 0.056,
+                    height: h * 0.24,
+                    child: HardwareKeyCue(
+                      icon: Icons.skip_previous_rounded,
+                      accent: cyan,
+                      borderRadius: 12,
+                      onTap: () => _stepTrack(-1),
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.188,
+                    top: h * 0.36,
+                    width: w * 0.058,
+                    height: h * 0.24,
+                    child: HardwareKeyCue(
+                      icon: isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      accent: cyan,
+                      active: isPlaying,
+                      borderRadius: 12,
+                      onTap: _togglePlayPause,
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.248,
+                    top: h * 0.36,
+                    width: w * 0.056,
+                    height: h * 0.24,
+                    child: HardwareKeyCue(
+                      icon: Icons.skip_next_rounded,
+                      accent: cyan,
+                      borderRadius: 12,
+                      onTap: () => _stepTrack(1),
+                    ),
+                  ),
+
+                  // Bottom VFD Function Row: PREV | PLAY | LOUD | BASS | NEXT
+                  Positioned(
+                    left: w * 0.532,
+                    top: h * 0.68,
+                    width: w * 0.072,
+                    height: h * 0.20,
+                    child: HardwareKeyCue(
+                      icon: Icons.skip_previous_rounded,
+                      accent: cyan,
+                      onTap: () => _stepTrack(-1),
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.608,
+                    top: h * 0.68,
+                    width: w * 0.074,
+                    height: h * 0.20,
+                    child: HardwareKeyCue(
+                      icon: isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                      accent: cyan,
+                      active: isPlaying,
+                      onTap: _togglePlayPause,
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.686,
+                    top: h * 0.68,
+                    width: w * 0.074,
+                    height: h * 0.20,
+                    child: HardwareKeyCue(
+                      label: 'LOUD',
+                      accent: cyan,
+                      active: _loudnessOn,
+                      onTap: _toggleLoudness,
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.764,
+                    top: h * 0.68,
+                    width: w * 0.074,
+                    height: h * 0.20,
+                    child: HardwareKeyCue(
+                      label: 'BASS',
+                      accent: cyan,
+                      active: _bassBoostOn,
+                      onTap: _toggleBass,
+                    ),
+                  ),
+                  Positioned(
+                    left: w * 0.842,
+                    top: h * 0.68,
+                    width: w * 0.072,
+                    height: h * 0.20,
+                    child: HardwareKeyCue(
+                      icon: Icons.skip_next_rounded,
+                      accent: cyan,
+                      onTap: () => _stepTrack(1),
+                    ),
+                  ),
                 ],
               ),
             );
@@ -459,150 +354,115 @@ class _CarStereoStageState extends State<_CarStereoStage> {
     );
   }
 
-  Widget _remoteHit(
-    String id,
-    double left,
-    double top,
-    double width,
-    double height,
-    VoidCallback onTap,
-  ) {
-    final pressed = _pressedKey == id;
-    return Positioned(
-      left: left,
-      top: top,
-      width: width,
-      height: height,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          _flashKey(id);
-          onTap();
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(8),
-            color: pressed
-                ? const Color(0xFF39F5FF).withValues(alpha: 0.28)
-                : Colors.transparent,
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Overflow-proof VFD Display rendered with FittedBox + CustomPainter spectrum.
   Widget _buildLiveVfdWindow() {
     final playback = widget.stage.playback;
     final track = playback.currentTrack;
     final isPlaying = playback.isPlaying;
-    final volPct = (playback.volume * 100).round();
 
     return Container(
-      color: const Color(0xFF040A12),
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final tiny = box.maxHeight < 44;
-          final headerFs = tiny ? 6.5 : 8.5;
-          final titleFs = tiny ? 7.0 : 9.0;
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+      color: const Color(0xFF040D15),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Text(
-                    isPlaying ? 'PLAY' : 'PAUS',
-                    style: TextStyle(
-                      color: const Color(0xFF39F5FF),
-                      fontSize: headerFs,
-                      fontWeight: FontWeight.w800,
-                      fontFamily: 'monospace',
-                      height: 1.0,
-                    ),
-                  ),
-                  if (_loudnessOn || _bassBoostOn || _attenuated) ...[
-                    const SizedBox(width: 4),
-                    Text(
-                      _attenuated
-                          ? 'ATT'
-                          : _loudnessOn
-                          ? 'LOUD'
-                          : 'BASS+',
-                      style: TextStyle(
-                        color: const Color(0xFFFFB84D),
-                        fontSize: headerFs,
-                        fontWeight: FontWeight.w800,
-                        fontFamily: 'monospace',
-                        height: 1.0,
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
-                  Text(
-                    'VOL $volPct',
-                    style: TextStyle(
-                      color: const Color(0xFF7BE8FF),
-                      fontSize: headerFs,
-                      fontWeight: FontWeight.w700,
-                      fontFamily: 'monospace',
-                      height: 1.0,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Expanded(
-                child: _displayMode == 1
-                    ? FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: ValueListenableBuilder<Duration>(
-                          valueListenable: widget.stage.positionListenable,
-                          builder: (context, pos, _) => Text(
-                            _fmtDuration(pos),
-                            style: const TextStyle(
-                              color: Color(0xFF39F5FF),
-                              fontSize: 16,
-                              fontWeight: FontWeight.w900,
-                              fontFamily: 'monospace',
-                              letterSpacing: 1.4,
-                            ),
-                          ),
-                        ),
-                      )
-                    : RepaintBoundary(
-                        child: ValueListenableBuilder(
-                          valueListenable: widget.stage.meterListenable,
-                          builder: (context, meter, _) {
-                            return CustomPaint(
-                              painter: _CarVfdSpectrumPainter(
-                                bins: meter.fftBins,
-                                isPlaying: isPlaying,
-                              ),
-                              child: const SizedBox.expand(),
-                            );
-                          },
-                        ),
-                      ),
-              ),
-              const SizedBox(height: 1),
               Text(
-                (track?.title ?? 'LOAD TRACK').toUpperCase(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: const Color(0xFF9DF6FF),
-                  fontSize: titleFs,
+                isPlaying ? 'PLAY' : 'PAUSE',
+                style: const TextStyle(
+                  color: Color(0xFF4CF8FF),
+                  fontSize: 7.5,
+                  fontWeight: FontWeight.w900,
+                  fontFamily: 'monospace',
+                ),
+              ),
+              const SizedBox(width: 4),
+              if (_loudnessOn)
+                const Text(
+                  'LD',
+                  style: TextStyle(
+                    color: Color(0xFFFFC14D),
+                    fontSize: 7,
+                    fontWeight: FontWeight.w900,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              if (_bassBoostOn) ...[
+                const SizedBox(width: 3),
+                const Text(
+                  'B+',
+                  style: TextStyle(
+                    color: Color(0xFF56FF9A),
+                    fontSize: 7,
+                    fontWeight: FontWeight.w900,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ],
+              const Spacer(),
+              Text(
+                'VOL ${(playback.volume * 100).round()}',
+                style: const TextStyle(
+                  color: Color(0xFF4CF8FF),
+                  fontSize: 7.5,
                   fontWeight: FontWeight.w800,
                   fontFamily: 'monospace',
-                  height: 1.05,
                 ),
               ),
             ],
-          );
-        },
+          ),
+          const SizedBox(height: 2),
+          Expanded(
+            child: _displayMode == 0
+                ? RepaintBoundary(
+                    child: ValueListenableBuilder(
+                      valueListenable: widget.stage.meterListenable,
+                      builder: (context, meter, _) {
+                        return CustomPaint(
+                          painter: _CarVfdSpectrumPainter(
+                            bins: meter.fftBins,
+                            isPlaying: isPlaying,
+                          ),
+                          child: const SizedBox.expand(),
+                        );
+                      },
+                    ),
+                  )
+                : Center(
+                    child: ValueListenableBuilder<Duration>(
+                      valueListenable: widget.stage.positionListenable,
+                      builder: (context, pos, _) {
+                        return FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '${_fmtDuration(pos)} / ${_fmtDuration(playback.duration)}',
+                            style: const TextStyle(
+                              color: Color(0xFF5CF9FF),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.0,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            (track?.title ?? 'NO DISC · TAP LIB').toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFF9DFBFF),
+              fontSize: 7.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -611,37 +471,46 @@ class _CarStereoStageState extends State<_CarStereoStage> {
 class _CarVfdSpectrumPainter extends CustomPainter {
   const _CarVfdSpectrumPainter({required this.bins, required this.isPlaying});
 
-  final Float32List bins;
+  final List<double> bins;
   final bool isPlaying;
+
+  static final Paint _dimPaint = Paint()..color = const Color(0xFF0E2936);
+  static final Paint _litCyan = Paint()..color = const Color(0xFF39F5FF);
+  static final Paint _litPeak = Paint()..color = const Color(0xFF58FF9A);
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.width <= 0 || size.height <= 0) return;
+    if (size.width <= 4 || size.height <= 4) return;
     const cols = 12;
     const rows = 5;
     final colW = size.width / cols;
     final rowH = size.height / rows;
-    final cyan = Paint()..color = const Color(0xFF28E7FF);
-    final peak = Paint()..color = const Color(0xFFFF5C8A);
-    final dim = Paint()..color = const Color(0xFF0E2333);
+    final gapX = math.max(1.2, colW * 0.18);
+    final gapY = math.max(1.0, rowH * 0.22);
 
     for (var c = 0; c < cols; c++) {
-      final raw = isPlaying ? bins[(c * 2).clamp(0, bins.length - 1)] : 0.08;
-      final lit = (raw * rows).round().clamp(isPlaying ? 1 : 0, rows);
+      final raw = isPlaying && bins.isNotEmpty
+          ? bins[(c * 2).clamp(0, bins.length - 1)]
+          : 0.0;
+      final level = (raw * 1.4).clamp(0.0, 1.0);
+      final activeRows = (level * rows).round().clamp(0, rows);
+      final x = c * colW + gapX * 0.5;
+      final w = math.max(1.0, colW - gapX);
+
       for (var r = 0; r < rows; r++) {
-        final idx = rows - 1 - r;
-        final rect = Rect.fromLTWH(
-          c * colW + 1,
-          r * rowH + 0.8,
-          (colW - 2).clamp(1.0, colW),
-          (rowH - 1.4).clamp(1.0, rowH),
-        );
-        final isLit = idx < lit;
-        canvas.drawRect(rect, isLit ? (idx >= rows - 1 ? peak : cyan) : dim);
+        final fromBottom = rows - 1 - r;
+        final lit = fromBottom < activeRows;
+        final y = r * rowH + gapY * 0.5;
+        final h = math.max(1.0, rowH - gapY);
+        final paint = lit
+            ? (fromBottom == rows - 1 ? _litPeak : _litCyan)
+            : _dimPaint;
+        canvas.drawRect(Rect.fromLTWH(x, y, w, h), paint);
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _CarVfdSpectrumPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _CarVfdSpectrumPainter oldDelegate) =>
+      oldDelegate.isPlaying != isPlaying || oldDelegate.bins != bins;
 }

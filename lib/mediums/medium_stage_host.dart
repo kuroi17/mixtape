@@ -209,15 +209,10 @@ class _MediumStageHostState extends ConsumerState<MediumStageHost> {
                               onPressed: _openLibrarySheet,
                             ),
                             const SizedBox(width: 8),
-                            FloatingIconTrigger(
-                              icon: Icons.graphic_eq_rounded,
-                              tooltip: settings.dspBypassEnabled
-                                  ? 'Clean Audio (Tap for Hardware DSP)'
-                                  : 'Hardware DSP Active (Tap for Clean)',
-                              ledColor: settings.dspBypassEnabled
-                                  ? AeroColors.ledOff
-                                  : AeroColors.ledGreen,
-                              onPressed: () {
+                            // Instant 1-tap A/B compare: Hardware Medium Sound vs Original Flat
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
                                 tactile.trigger(TactileEvent.click);
                                 unawaited(
                                   settingsCtrl.setDspBypass(
@@ -225,6 +220,62 @@ class _MediumStageHostState extends ConsumerState<MediumStageHost> {
                                   ),
                                 );
                               },
+                              child: Container(
+                                height: 40,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: settings.dspBypassEnabled
+                                        ? Colors.white24
+                                        : AeroColors.ledGreen.withValues(
+                                            alpha: 0.7,
+                                          ),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: settings.dspBypassEnabled
+                                            ? Colors.white38
+                                            : AeroColors.ledGreen,
+                                        boxShadow: settings.dspBypassEnabled
+                                            ? null
+                                            : [
+                                                BoxShadow(
+                                                  color: AeroColors.ledGreen
+                                                      .withValues(alpha: 0.8),
+                                                  blurRadius: 6,
+                                                ),
+                                              ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      settings.dspBypassEnabled
+                                          ? 'ORIG'
+                                          : 'FX ON',
+                                      style: TextStyle(
+                                        color: settings.dspBypassEnabled
+                                            ? Colors.white70
+                                            : AeroColors.ledGreen,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 0.8,
+                                        fontFamily: 'monospace',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                             const SizedBox(width: 8),
                             FloatingIconTrigger(

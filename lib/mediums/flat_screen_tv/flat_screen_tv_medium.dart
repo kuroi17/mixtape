@@ -5,23 +5,21 @@ import 'package:flutter/material.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
+import 'package:mixtape/mediums/shared/hardware_key_cue.dart';
 import 'package:mixtape/mediums/shared/track_artwork.dart';
 
 /// Wave 3 Medium 8: Flat-Screen Widescreen HDTV (2006–2010).
 ///
-/// Pure floating authentic Pinterest cutouts (zero Flutter card containers):
-/// - `hdtv_chassis_cutout.png` (glossy black widescreen HDTV frame with transparent screen & stand)
-/// - `hdtv_remote_cutout.png` (vertical minimalist black HDTV remote cutout)
-/// - Live 16:9 screen behind the real HDTV bezel with translucent OSD HUD,
-///   track metadata, volume bar, progress bar, and live sinusoidal audio wave
-/// - Direct touch hitboxes + IR pulse feedback on every photographed remote key
+/// Solo Hero Authentic Hardware (zero redundant IR remote panel):
+/// - Full-width glossy black HDTV (`hdtv_chassis_cutout.png`, 900x579)
+/// - Live 16:9 screen with translucent 2008 HDTV On-Screen Display (OSD) transport
+///   controls (`PREV`, `PLAY/PAUSE`, `NEXT`, `VOL-`, `VOL+`, `HDMI`, `PWR`) right
+///   inside the TV glass so everything is directly clickable and big on phones
 class FlatScreenTvMedium extends MediumDefinition {
   const FlatScreenTvMedium();
 
   static const String _chassisAsset =
       'assets/mediums/flat_screen_tv/hdtv_chassis_cutout.png';
-  static const String _remoteAsset =
-      'assets/mediums/flat_screen_tv/hdtv_remote_cutout.png';
 
   @override
   String get id => 'flat_screen_tv';
@@ -34,7 +32,7 @@ class FlatScreenTvMedium extends MediumDefinition {
 
   @override
   String get shortDescription =>
-      'Glossy black widescreen HDTV cutout with live 1080p OSD & sleek IR remote.';
+      'Glossy black widescreen HDTV cutout with live 1080p interactive OSD.';
 
   @override
   String get audioCharacterLabel =>
@@ -78,27 +76,9 @@ class _FlatScreenTvStage extends StatefulWidget {
 
 class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
   bool _isTvPowerOn = true;
-  bool _showOsd = true;
-  bool _irBlink = false;
-  Timer? _irBlinkTimer;
   String _inputSource = 'HDMI 1 · 1080p';
 
-  @override
-  void dispose() {
-    _irBlinkTimer?.cancel();
-    super.dispose();
-  }
-
-  void _pulseIrLed() {
-    _irBlinkTimer?.cancel();
-    setState(() => _irBlink = true);
-    _irBlinkTimer = Timer(const Duration(milliseconds: 140), () {
-      if (mounted) setState(() => _irBlink = false);
-    });
-  }
-
   void _togglePower() {
-    _pulseIrLed();
     widget.stage.tactile.trigger(TactileEvent.heavySwitch);
     setState(() => _isTvPowerOn = !_isTvPowerOn);
     if (!_isTvPowerOn && widget.stage.playback.isPlaying) {
@@ -109,10 +89,8 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
   }
 
   void _cycleInput() {
-    _pulseIrLed();
     widget.stage.tactile.trigger(TactileEvent.click);
     setState(() {
-      _showOsd = true;
       _inputSource = switch (_inputSource) {
         'HDMI 1 · 1080p' => 'HDMI 2 · OPTICAL',
         'HDMI 2 · OPTICAL' => 'COMPONENT · HD',
@@ -122,7 +100,6 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
   }
 
   void _togglePlayPause() {
-    _pulseIrLed();
     widget.stage.tactile.trigger(TactileEvent.heavySwitch);
     if (!_isTvPowerOn) {
       setState(() => _isTvPowerOn = true);
@@ -135,9 +112,7 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
   }
 
   void _adjustVolume(double delta) {
-    _pulseIrLed();
     widget.stage.tactile.trigger(TactileEvent.wheelTick);
-    setState(() => _showOsd = true);
     final next = (widget.stage.playback.volume + delta).clamp(0.0, 1.0);
     widget.stage.audioEngine.setVolume(next);
   }
@@ -150,52 +125,18 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
 
   @override
   Widget build(BuildContext context) {
-    return widget.isLandscape ? _buildLandscape() : _buildPortrait();
-  }
-
-  Widget _buildLandscape() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Expanded(
-            flex: 8,
-            child: Center(child: _buildAuthenticHdtv(maxWidth: 760)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 2,
-            child: Center(child: _buildAuthenticHdtvRemote(maxHeight: 340)),
-          ),
-        ],
+      padding: EdgeInsets.symmetric(
+        horizontal: widget.isLandscape ? 16 : 4,
+        vertical: 8,
+      ),
+      child: Center(
+        child: _buildAuthenticHdtv(maxWidth: widget.isLandscape ? 860 : 620),
       ),
     );
   }
 
-  Widget _buildPortrait() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
-      child: Column(
-        children: [
-          // Top: Floating Glossy Black Widescreen HDTV Cutout with Live 16:9 Screen
-          Expanded(
-            flex: 5,
-            child: Center(child: _buildAuthenticHdtv(maxWidth: 540)),
-          ),
-          const SizedBox(height: 12),
-          // Bottom: Pure Floating Authentic HDTV Remote Cutout (zero boxes)
-          Expanded(
-            flex: 5,
-            child: Center(child: _buildAuthenticHdtvRemote(maxHeight: 300)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Authentic High-Res Glossy Black HDTV (`hdtv_chassis_cutout.png`, 900x579)
-  /// with punched transparent 16:9 screen aperture layered OVER the live display canvas.
+  /// Large Solo High-Res Glossy Black HDTV (`hdtv_chassis_cutout.png`, 900x579)
   Widget _buildAuthenticHdtv({required double maxWidth}) {
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth),
@@ -222,11 +163,11 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                             onTap: _togglePower,
                             child: const Center(
                               child: Text(
-                                'STANDBY',
+                                'STANDBY · TAP TO POWER ON',
                                 style: TextStyle(
-                                  color: Color(0xFF343B49),
+                                  color: Color(0xFF56637A),
                                   fontSize: 11,
-                                  letterSpacing: 3,
+                                  letterSpacing: 2,
                                   fontFamily: 'monospace',
                                 ),
                               ),
@@ -235,20 +176,20 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                   ),
                 ),
 
-                // Layer 2 (Front): Authentic Transparent-Aperture Glossy HDTV Bezel + Stand Cutout
+                // Layer 2 (Front): Authentic Punched Glossy HDTV Bezel + Stand Cutout
                 Positioned.fill(
                   child: IgnorePointer(
                     child: RepaintBoundary(
                       child: Image.asset(
                         FlatScreenTvMedium._chassisAsset,
                         fit: BoxFit.fill,
-                        cacheWidth: 800,
+                        cacheWidth: 900,
                       ),
                     ),
                   ),
                 ),
 
-                // Layer 3: Subtle bottom-right standby/power LED on bezel
+                // Layer 3: Subtle bottom-right power LED
                 Positioned(
                   right: w * 0.06,
                   top: h * 0.862,
@@ -288,19 +229,28 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
     final track = playback.currentTrack;
     final isPlaying = playback.isPlaying;
     final totalMs = math.max(1, playback.duration.inMilliseconds);
+    const blue = Color(0xFF4BB8FF);
 
     return GestureDetector(
-      onTap: _togglePlayPause,
+      onHorizontalDragEnd: (d) {
+        final vx = d.primaryVelocity ?? 0.0;
+        if (vx < -140) {
+          widget.stage.tactile.trigger(TactileEvent.click);
+          unawaited(widget.stage.audioHandler.skipToNext());
+        } else if (vx > 140) {
+          widget.stage.tactile.trigger(TactileEvent.click);
+          unawaited(widget.stage.audioHandler.skipToPrevious());
+        }
+      },
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Ambient dimly lit album backdrop
           Opacity(
             opacity: 0.30,
             child: TrackArtworkImage(
               track: track,
               fallbackIcon: Icons.desktop_windows,
-              fallbackAccent: const Color(0xFF4BB8FF),
+              fallbackAccent: blue,
             ),
           ),
           DecoratedBox(
@@ -309,14 +259,14 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  const Color(0xFF06101E).withValues(alpha: 0.62),
-                  const Color(0xFF03060B).withValues(alpha: 0.86),
+                  const Color(0xFF06101E).withValues(alpha: 0.60),
+                  const Color(0xFF03060B).withValues(alpha: 0.88),
                 ],
               ),
             ),
           ),
 
-          // Scoped Real-Time Sinusoidal Audio Wave Visualizer (never rebuilds TV bezel!)
+          // Live Sinusoidal Audio Wave Visualizer
           RepaintBoundary(
             child: ValueListenableBuilder(
               valueListenable: widget.stage.meterListenable,
@@ -332,75 +282,24 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
             ),
           ),
 
-          // Center Media Presentation
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 26, 16, 26),
+          // Top 2008 HDTV OSD Strip
+          Positioned(
+            top: 8,
+            left: 10,
+            right: 10,
             child: Row(
               children: [
-                AspectRatio(
-                  aspectRatio: 1,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: TrackArtworkImage(
-                      track: track,
-                      fallbackIcon: Icons.music_note,
-                      fallbackAccent: const Color(0xFF4BB8FF),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        track?.title ?? 'Select a Song',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        track?.artist ?? 'Mixtape HD Audio',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF9AC8E8),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Top Translucent 2008 HDTV On-Screen Display (OSD)
-          if (_showOsd)
-            Positioned(
-              top: 8,
-              left: 10,
-              right: 10,
-              child: Row(
-                children: [
-                  Container(
+                GestureDetector(
+                  onTap: _cycleInput,
+                  child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 7,
-                      vertical: 2,
+                      vertical: 2.5,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0A192A).withValues(alpha: 0.78),
+                      color: const Color(0xFF0A192A).withValues(alpha: 0.85),
                       borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                        color: const Color(0xFF4BB8FF).withValues(alpha: 0.55),
-                      ),
+                      border: Border.all(color: blue.withValues(alpha: 0.65)),
                     ),
                     child: Text(
                       _inputSource,
@@ -412,285 +311,196 @@ class _FlatScreenTvStageState extends State<_FlatScreenTvStage> {
                       ),
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    'VOL ${(playback.volume * 100).round()}% · ${isPlaying ? '▶' : '❚❚'}',
-                    style: const TextStyle(
-                      color: Color(0xFF4BB8FF),
-                      fontSize: 8.5,
-                      fontWeight: FontWeight.w800,
-                      fontFamily: 'monospace',
-                    ),
+                ),
+                const Spacer(),
+                Text(
+                  'VOL ${(playback.volume * 100).round()}% · ${isPlaying ? '▶' : '❚❚'}',
+                  style: const TextStyle(
+                    color: blue,
+                    fontSize: 8.5,
+                    fontWeight: FontWeight.w800,
+                    fontFamily: 'monospace',
                   ),
-                ],
-              ),
-            ),
-
-          // Bottom Slim HD Progress Bar + Time Readout inside screen glass
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: 6,
-            child: ValueListenableBuilder<Duration>(
-              valueListenable: widget.stage.positionListenable,
-              builder: (context, pos, _) {
-                final liveProgress = (pos.inMilliseconds / totalMs).clamp(
-                  0.0,
-                  1.0,
-                );
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          _fmtDuration(pos),
-                          style: const TextStyle(
-                            color: Color(0xFF8CD5FF),
-                            fontSize: 8.5,
-                            fontFamily: 'monospace',
-                          ),
-                        ),
-                        Text(
-                          _fmtDuration(playback.duration),
-                          style: const TextStyle(
-                            color: Color(0xFF8CD5FF),
-                            fontSize: 8.5,
-                            fontFamily: 'monospace',
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: liveProgress,
-                        minHeight: 3,
-                        backgroundColor: Colors.white12,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          Color(0xFF4BB8FF),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
+                ),
+              ],
             ),
           ),
-        ],
-      ),
-    );
-  }
 
-  /// Authentic High-Res Minimalist Black Vertical HDTV Remote (`hdtv_remote_cutout.png`, 296x1350)
-  /// with direct interactive hitboxes aligned over its photographed buttons.
-  Widget _buildAuthenticHdtvRemote({required double maxHeight}) {
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      child: AspectRatio(
-        aspectRatio: 296.0 / 1350.0,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final w = constraints.maxWidth;
-            final h = constraints.maxHeight;
-
-            return Stack(
-              clipBehavior: Clip.none,
+          // Center Media Presentation
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 30, 14, 52),
+            child: Row(
               children: [
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: Image.asset(
-                      FlatScreenTvMedium._remoteAsset,
-                      fit: BoxFit.fill,
-                      cacheWidth: 220,
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: TrackArtworkImage(
+                      track: track,
+                      fallbackIcon: Icons.music_note,
+                      fallbackAccent: blue,
                     ),
                   ),
                 ),
-
-                // Blue IR blaster flash on remote key press
-                if (_irBlink)
-                  Positioned(
-                    top: -4,
-                    left: w * 0.42,
-                    width: w * 0.16,
-                    height: 6,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0xFF4BB8FF),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(
-                                0xFF4BB8FF,
-                              ).withValues(alpha: 0.9),
-                              blurRadius: 10,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-
-                // Top-left Red POWER button
-                Positioned(
-                  left: w * 0.08,
-                  top: h * 0.03,
-                  width: w * 0.34,
-                  height: h * 0.08,
-                  child: _remoteTapCell(onTap: _togglePower),
-                ),
-
-                // Top-right INPUT / SOURCE button -> cycle HDMI / open library on long press
-                Positioned(
-                  left: w * 0.62,
-                  top: h * 0.14,
-                  width: w * 0.30,
-                  height: h * 0.075,
-                  child: _remoteTapCell(
-                    onTap: _cycleInput,
-                    onLongPress: widget.stage.openLibrary,
-                  ),
-                ),
-
-                // Circular D-Pad: Left (Prev), Center (Play/Pause), Right (Next)
-                Positioned(
-                  left: w * 0.08,
-                  top: h * 0.22,
-                  width: w * 0.84,
-                  height: h * 0.17,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _remoteTapCell(
-                          onTap: () {
-                            _pulseIrLed();
-                            widget.stage.tactile.trigger(TactileEvent.click);
-                            unawaited(
-                              widget.stage.audioHandler.skipToPrevious(),
-                            );
-                          },
-                        ),
-                      ),
-                      Expanded(child: _remoteTapCell(onTap: _togglePlayPause)),
-                      Expanded(
-                        child: _remoteTapCell(
-                          onTap: () {
-                            _pulseIrLed();
-                            widget.stage.tactile.trigger(TactileEvent.click);
-                            unawaited(widget.stage.audioHandler.skipToNext());
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Back (left -> Library) | Home (center -> Toggle OSD) | Play/Pause (right)
-                Positioned(
-                  left: w * 0.06,
-                  top: h * 0.40,
-                  width: w * 0.88,
-                  height: h * 0.09,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _remoteTapCell(
-                          onTap: () {
-                            _pulseIrLed();
-                            widget.stage.tactile.trigger(TactileEvent.click);
-                            widget.stage.openLibrary();
-                          },
-                        ),
-                      ),
-                      Expanded(
-                        child: _remoteTapCell(
-                          onTap: () {
-                            _pulseIrLed();
-                            widget.stage.tactile.trigger(TactileEvent.click);
-                            setState(() => _showOsd = !_showOsd);
-                          },
-                        ),
-                      ),
-                      Expanded(child: _remoteTapCell(onTap: _togglePlayPause)),
-                    ],
-                  ),
-                ),
-
-                // Metallic VOL +/- Rocker (left)
-                Positioned(
-                  left: w * 0.08,
-                  top: h * 0.49,
-                  width: w * 0.40,
-                  height: h * 0.11,
+                const SizedBox(width: 12),
+                Expanded(
                   child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: _remoteTapCell(onTap: () => _adjustVolume(0.08)),
-                      ),
-                      Expanded(
-                        child: _remoteTapCell(
-                          onTap: () => _adjustVolume(-0.08),
+                      Text(
+                        track?.title ?? 'Select a Song',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                    ],
-                  ),
-                ),
-
-                // Metallic CH ^/v Rocker (right -> Next / Prev track)
-                Positioned(
-                  left: w * 0.52,
-                  top: h * 0.49,
-                  width: w * 0.40,
-                  height: h * 0.11,
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: _remoteTapCell(
-                          onTap: () {
-                            _pulseIrLed();
-                            widget.stage.tactile.trigger(TactileEvent.click);
-                            unawaited(widget.stage.audioHandler.skipToNext());
-                          },
-                        ),
-                      ),
-                      Expanded(
-                        child: _remoteTapCell(
-                          onTap: () {
-                            _pulseIrLed();
-                            widget.stage.tactile.trigger(TactileEvent.click);
-                            unawaited(
-                              widget.stage.audioHandler.skipToPrevious(),
-                            );
-                          },
+                      const SizedBox(height: 3),
+                      Text(
+                        track?.artist ?? 'Mixtape HD Audio',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF9AC8E8),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
                   ),
                 ),
               ],
-            );
-          },
-        ),
-      ),
-    );
-  }
+            ),
+          ),
 
-  Widget _remoteTapCell({
-    required VoidCallback onTap,
-    VoidCallback? onLongPress,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(5),
-        splashColor: const Color(0xFF4BB8FF).withValues(alpha: 0.28),
-        highlightColor: Colors.white.withValues(alpha: 0.14),
+          // In-Screen 2008 HDTV Direct OSD Transport Dock + Progress Bar
+          Positioned(
+            left: 10,
+            right: 10,
+            bottom: 6,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: 26,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: HardwareKeyCue(
+                          icon: Icons.skip_previous_rounded,
+                          accent: blue,
+                          onTap: () {
+                            widget.stage.tactile.trigger(TactileEvent.click);
+                            unawaited(
+                              widget.stage.audioHandler.skipToPrevious(),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        flex: 2,
+                        child: HardwareKeyCue(
+                          icon: isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          label: isPlaying ? 'PAUSE' : 'PLAY',
+                          accent: blue,
+                          active: isPlaying,
+                          onTap: _togglePlayPause,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: HardwareKeyCue(
+                          icon: Icons.skip_next_rounded,
+                          accent: blue,
+                          onTap: () {
+                            widget.stage.tactile.trigger(TactileEvent.click);
+                            unawaited(widget.stage.audioHandler.skipToNext());
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: HardwareKeyCue(
+                          label: 'V-',
+                          accent: blue,
+                          onTap: () => _adjustVolume(-0.10),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: HardwareKeyCue(
+                          label: 'V+',
+                          accent: blue,
+                          onTap: () => _adjustVolume(0.10),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: HardwareKeyCue(
+                          icon: Icons.power_settings_new_rounded,
+                          accent: blue,
+                          active: _isTvPowerOn,
+                          onTap: _togglePower,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                ValueListenableBuilder<Duration>(
+                  valueListenable: widget.stage.positionListenable,
+                  builder: (context, pos, _) {
+                    final liveProgress = (pos.inMilliseconds / totalMs).clamp(
+                      0.0,
+                      1.0,
+                    );
+                    return Row(
+                      children: [
+                        Text(
+                          _fmtDuration(pos),
+                          style: const TextStyle(
+                            color: Color(0xFF8CD5FF),
+                            fontSize: 8,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(2),
+                            child: LinearProgressIndicator(
+                              value: liveProgress,
+                              minHeight: 3,
+                              backgroundColor: Colors.white12,
+                              valueColor: const AlwaysStoppedAnimation<Color>(
+                                blue,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          _fmtDuration(playback.duration),
+                          style: const TextStyle(
+                            color: Color(0xFF8CD5FF),
+                            fontSize: 8,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -721,7 +531,7 @@ class _FlatTvWaveVisualizerPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (!isPlaying) return;
 
-    final centerY = size.height * 0.78;
+    final centerY = size.height * 0.66;
     final path = Path();
     const points = 32;
     final dx = size.width / points;
@@ -730,7 +540,7 @@ class _FlatTvWaveVisualizerPainter extends CustomPainter {
     for (var i = 0; i <= points; i++) {
       final x = i * dx;
       final harmonic = math.sin((i / points) * math.pi * 4 + phase);
-      final amp = ((level + rightLevel) * 0.5) * 26.0;
+      final amp = ((level + rightLevel) * 0.5) * 24.0;
       final y = centerY + (harmonic * amp);
 
       if (i == 0) {

@@ -670,36 +670,46 @@ class AudioEngine {
       });
     }
 
-    // 2. 4-Band Parametric EQ (Sub-Cut 50 Hz, Bass 120 Hz, Mid 1000 Hz, Treble 7500 Hz)
+    // 2. 6-Band Sculpted Speaker Parametric EQ (55, 150, 420, 1200, 3200, 8500 Hz; Q=0.58)
     if (wantEq) {
       _safeFilter('eq', () {
         if (!f.parametricEqFilter.isActive) {
           f.parametricEqFilter.activate();
-          f.parametricEqFilter.numBands().value = 4;
-          f.parametricEqFilter.bandFreq(0).value = 50.0;
-          f.parametricEqFilter.bandFreq(1).value = 120.0;
-          f.parametricEqFilter.bandFreq(2).value = 1000.0;
-          f.parametricEqFilter.bandFreq(3).value = 7500.0;
-          f.parametricEqFilter.bandQ(0).value = 0.7;
-          f.parametricEqFilter.bandQ(1).value = 1.0;
-          f.parametricEqFilter.bandQ(2).value = 1.0;
-          f.parametricEqFilter.bandQ(3).value = 1.0;
+          f.parametricEqFilter.numBands().value = 6;
+          f.parametricEqFilter.bandFreq(0).value = 55.0;
+          f.parametricEqFilter.bandFreq(1).value = 150.0;
+          f.parametricEqFilter.bandFreq(2).value = 420.0;
+          f.parametricEqFilter.bandFreq(3).value = 1200.0;
+          f.parametricEqFilter.bandFreq(4).value = 3200.0;
+          f.parametricEqFilter.bandFreq(5).value = 8500.0;
+          for (var i = 0; i < 6; i++) {
+            f.parametricEqFilter.bandQ(i).value = 0.58;
+          }
         }
         f.parametricEqFilter.wet().value = 1.0;
-        final subGain = profile.lowCutHz >= 200
-            ? 0.14
-            : (profile.lowCutHz >= 110
-                  ? 0.28
-                  : (profile.lowCutHz >= 50 ? 0.58 : 1.0));
-        f.parametricEqFilter.bandGain(0).value = subGain;
+        final lowCutCap = profile.lowCutHz >= 220
+            ? 0.05
+            : (profile.lowCutHz >= 120
+                  ? 0.16
+                  : (profile.lowCutHz >= 55 ? 0.65 : 1.0));
+        final subGain = profile.eqEnabled
+            ? math.min(profile.eqSubGain, lowCutCap)
+            : lowCutCap;
+        f.parametricEqFilter.bandGain(0).value = subGain.clamp(0.02, 3.5);
         f.parametricEqFilter.bandGain(1).value = profile.eqEnabled
-            ? profile.eqBassGain.clamp(0.0, 4.0)
+            ? profile.eqBassGain.clamp(0.02, 3.5)
             : 1.0;
         f.parametricEqFilter.bandGain(2).value = profile.eqEnabled
-            ? profile.eqMidGain.clamp(0.0, 4.0)
+            ? profile.eqLowMidGain.clamp(0.02, 3.5)
             : 1.0;
         f.parametricEqFilter.bandGain(3).value = profile.eqEnabled
-            ? profile.eqTrebleGain.clamp(0.0, 4.0)
+            ? profile.eqMidGain.clamp(0.02, 3.5)
+            : 1.0;
+        f.parametricEqFilter.bandGain(4).value = profile.eqEnabled
+            ? profile.eqPresenceGain.clamp(0.02, 3.5)
+            : 1.0;
+        f.parametricEqFilter.bandGain(5).value = profile.eqEnabled
+            ? profile.eqTrebleGain.clamp(0.02, 3.5)
             : 1.0;
       });
     }

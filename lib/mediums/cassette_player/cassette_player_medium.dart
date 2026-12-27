@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
+import 'package:mixtape/mediums/shared/hardware_key_cue.dart';
 import 'package:mixtape/mediums/shared/hardware_knob.dart';
 
 /// Wave 1 Medium 3: Cassette Deck (1970s–1990s Silver Open-Well Stereo Deck).
@@ -22,8 +23,6 @@ class CassettePlayerMedium extends MediumDefinition {
 
   static const String _deckChassisAsset =
       'assets/mediums/cassette_player/cassette_deck_cutout.png';
-  static const String _shellAsset =
-      'assets/mediums/cassette_player/cassette_shell.png';
   static const String _spoolAsset =
       'assets/mediums/cassette_player/tape_spool.png';
   static const String _volKnobAsset =
@@ -281,23 +280,32 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
   }
 
   Widget _buildPortrait() {
+    final track = widget.stage.playback.currentTrack;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 14),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // Top: Authentic Floating Clear Cassette Shell with Spinning Spools & Handwritten Label
-          Expanded(
-            flex: 5,
-            child: Center(child: _buildFloatingCassetteShell()),
-          ),
-          const SizedBox(height: 14),
-          // Bottom: Authentic Silver Open-Well Stereo Cassette Deck (VU meters, knobs & chrome keys)
-          Expanded(
-            flex: 5,
-            child: Center(child: _buildAuthenticStereoDeck(maxWidth: 560)),
-          ),
-        ],
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // Solo Hero Silver Open-Well Stereo Cassette Deck (full width, bigger & direct!)
+            _buildAuthenticStereoDeck(maxWidth: 640),
+            const SizedBox(height: 14),
+            Text(
+              '${(track?.title ?? 'TAP EJECT / LIB TO LOAD TAPE').toUpperCase()}  ·  ${_chromeType2 ? 'CrO2 70μs' : 'FERRIC 120μs'}',
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xFFF7D47A),
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.6,
+                fontFamily: 'monospace',
+                shadows: [Shadow(color: Colors.black, blurRadius: 10)],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -568,103 +576,103 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
                       ),
                     ),
 
-                    // Layer 7: Real Chrome Piano Transport Keys (REW | FF | STOP | PLAY | EJECT/LIB)
+                    // Layer 7: Emphasized Real Chrome Piano Transport Keys (REW | FF | STOP | PLAY | LIB)
                     // REW (tap = Prev, hold = whir rewind)
                     Positioned(
-                      left: w * 0.135,
-                      top: h * 0.755,
-                      width: w * 0.054,
-                      height: h * 0.140,
+                      left: w * 0.132,
+                      top: h * 0.745,
+                      width: w * 0.056,
+                      height: h * 0.160,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTapDown: (_) => _startScrub(-1),
                         onTapUp: (_) => _stopScrub(),
                         onTapCancel: _stopScrub,
-                        child: _pianoKeyOverlay(pressed: _activeKey == 'rew'),
+                        child: _pianoKeyOverlay(
+                          icon: Icons.fast_rewind_rounded,
+                          pressed: _activeKey == 'rew',
+                        ),
                       ),
                     ),
                     // FF (tap = Next, hold = whir fast-forward)
                     Positioned(
                       left: w * 0.190,
-                      top: h * 0.755,
-                      width: w * 0.054,
-                      height: h * 0.140,
+                      top: h * 0.745,
+                      width: w * 0.056,
+                      height: h * 0.160,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTapDown: (_) => _startScrub(1),
                         onTapUp: (_) => _stopScrub(),
                         onTapCancel: _stopScrub,
-                        child: _pianoKeyOverlay(pressed: _activeKey == 'ff'),
+                        child: _pianoKeyOverlay(
+                          icon: Icons.fast_forward_rounded,
+                          pressed: _activeKey == 'ff',
+                        ),
                       ),
                     ),
                     // STOP
                     Positioned(
-                      left: w * 0.246,
-                      top: h * 0.755,
-                      width: w * 0.060,
-                      height: h * 0.140,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      left: w * 0.248,
+                      top: h * 0.745,
+                      width: w * 0.058,
+                      height: h * 0.160,
+                      child: HardwareKeyCue(
+                        icon: Icons.stop_rounded,
+                        accent: const Color(0xFFF2B632),
+                        active: !isPlaying,
                         onTap: _pressStop,
-                        child: _pianoKeyOverlay(pressed: !isPlaying),
                       ),
                     ),
-                    // PLAY
+                    // PLAY / PAUSE
                     Positioned(
                       left: w * 0.308,
-                      top: h * 0.755,
+                      top: h * 0.745,
                       width: w * 0.058,
-                      height: h * 0.140,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _pressPlay,
-                        child: _pianoKeyOverlay(
-                          pressed: isPlaying,
-                          tint: const Color(0xFFF2B632),
-                        ),
+                      height: h * 0.160,
+                      child: HardwareKeyCue(
+                        icon: isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        accent: const Color(0xFFF2B632),
+                        active: isPlaying,
+                        onTap: isPlaying ? _pressPause : _pressPlay,
                       ),
                     ),
                     // REC / EJECT -> Library
                     Positioned(
                       left: w * 0.368,
-                      top: h * 0.755,
-                      width: w * 0.056,
-                      height: h * 0.140,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      top: h * 0.745,
+                      width: w * 0.058,
+                      height: h * 0.160,
+                      child: HardwareKeyCue(
+                        label: 'LIB',
+                        accent: const Color(0xFFFF6E5C),
                         onTap: _pressEject,
-                        child: _pianoKeyOverlay(pressed: false),
                       ),
                     ),
 
-                    // Layer 8: Metal Lever Switches (POWER, PAUSE, TAPE CrO2 BIAS)
+                    // Layer 8: Emphasized Metal Lever Switches (PAUSE & CrO2 BIAS)
                     Positioned(
-                      left: w * 0.042,
-                      top: h * 0.74,
-                      width: w * 0.048,
-                      height: h * 0.18,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      left: w * 0.466,
+                      top: h * 0.75,
+                      width: w * 0.052,
+                      height: h * 0.15,
+                      child: HardwareKeyCue(
+                        icon: Icons.pause_rounded,
+                        accent: const Color(0xFFF2B632),
                         onTap: _pressPause,
                       ),
                     ),
                     Positioned(
-                      left: w * 0.472,
-                      top: h * 0.74,
-                      width: w * 0.042,
-                      height: h * 0.18,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _pressPause,
-                      ),
-                    ),
-                    Positioned(
-                      left: w * 0.650,
-                      top: h * 0.71,
-                      width: w * 0.062,
-                      height: h * 0.20,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                      left: w * 0.642,
+                      top: h * 0.75,
+                      width: w * 0.072,
+                      height: h * 0.15,
+                      child: HardwareKeyCue(
+                        label: _chromeType2 ? 'CrO2' : 'Fe',
+                        accent: const Color(0xFF39FF6E),
+                        active: _chromeType2,
                         onTap: _toggleTapeType,
                       ),
                     ),
@@ -673,114 +681,6 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
               },
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  /// Authentic Floating Clear Cassette Shell (`cassette_shell.png`) for Portrait,
-  /// displaying handwritten J-card title + large spinning 6-tooth spools.
-  Widget _buildFloatingCassetteShell() {
-    final track = widget.stage.playback.currentTrack;
-
-    return GestureDetector(
-      onTap: _pressEject,
-      child: AspectRatio(
-        aspectRatio: 1.58,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final w = constraints.maxWidth;
-            final h = constraints.maxHeight;
-            final spoolDia = h * 0.255;
-
-            return Stack(
-              children: [
-                // Spinning 6-tooth cogs positioned cleanly behind the punched shell windows
-                Positioned(
-                  left: w * 0.295 - spoolDia / 2,
-                  top: h * 0.465 - spoolDia / 2,
-                  width: spoolDia,
-                  height: spoolDia,
-                  child: RepaintBoundary(
-                    child: ValueListenableBuilder<({double left, double right})>(
-                      valueListenable: _reelAngles,
-                      builder: (context, angles, child) =>
-                          Transform.rotate(angle: angles.left, child: child),
-                      child: Image.asset(
-                        CassettePlayerMedium._spoolAsset,
-                        fit: BoxFit.contain,
-                        cacheWidth: 160,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: w * 0.705 - spoolDia / 2,
-                  top: h * 0.465 - spoolDia / 2,
-                  width: spoolDia,
-                  height: spoolDia,
-                  child: RepaintBoundary(
-                    child: ValueListenableBuilder<({double left, double right})>(
-                      valueListenable: _reelAngles,
-                      builder: (context, angles, child) =>
-                          Transform.rotate(angle: angles.right, child: child),
-                      child: Image.asset(
-                        CassettePlayerMedium._spoolAsset,
-                        fit: BoxFit.contain,
-                        cacheWidth: 160,
-                      ),
-                    ),
-                  ),
-                ),
-                // Authentic Transparent Clear Cassette Shell Cutout
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: Image.asset(
-                      CassettePlayerMedium._shellAsset,
-                      fit: BoxFit.fill,
-                      cacheWidth: 720,
-                    ),
-                  ),
-                ),
-                // Handwritten archival label stamped on the cassette paper strip
-                Positioned(
-                  left: w * 0.14,
-                  right: w * 0.14,
-                  top: h * 0.125,
-                  height: h * 0.155,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        (track?.title ?? 'SIDE A · TAP TO LOAD TAPE')
-                            .toUpperCase(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF1D1B18),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.7,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                      Text(
-                        '${track?.artist ?? 'Mixtape Archive'} · ${_chromeType2 ? 'CrO2 70μs' : 'FERRIC 120μs'}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFF4A453D),
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w700,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
         ),
       ),
     );
@@ -806,16 +706,27 @@ class _CassetteDeckStageState extends State<_CassetteDeckStage>
     );
   }
 
-  Widget _pianoKeyOverlay({required bool pressed, Color tint = Colors.black}) {
+  Widget _pianoKeyOverlay({required IconData icon, required bool pressed}) {
+    const amber = Color(0xFFF2B632);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 90),
       transform: Matrix4.translationValues(0, pressed ? 2.5 : 0, 0),
       decoration: BoxDecoration(
-        color: pressed ? tint.withValues(alpha: 0.22) : Colors.transparent,
-        borderRadius: BorderRadius.circular(2),
-        border: pressed
-            ? Border.all(color: tint.withValues(alpha: 0.55), width: 1)
-            : null,
+        color: pressed
+            ? amber.withValues(alpha: 0.34)
+            : Colors.black.withValues(alpha: 0.36),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(
+          color: pressed
+              ? amber.withValues(alpha: 0.95)
+              : amber.withValues(alpha: 0.55),
+          width: pressed ? 1.4 : 1.0,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Icon(icon, size: 13, color: pressed ? Colors.white : amber),
       ),
     );
   }

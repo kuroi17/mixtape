@@ -6,6 +6,7 @@ import 'package:mixtape/core/audio/audio_engine.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
+import 'package:mixtape/mediums/shared/hardware_key_cue.dart';
 import 'package:mixtape/mediums/shared/hardware_knob.dart';
 
 /// Wave 2 Medium 5: 1980s Silver Twin-Speaker Radio Boombox.
@@ -81,15 +82,7 @@ class _RadioBoomboxStageState extends State<_RadioBoomboxStage> {
   bool _isAmMode = false;
   double _tuningPosition = 0.45;
   double _toneBright = 0.5;
-  String? _pressedKey;
   Timer? _staticBurstTimer;
-
-  void _flashKey(String id) {
-    setState(() => _pressedKey = id);
-    Timer(const Duration(milliseconds: 140), () {
-      if (mounted && _pressedKey == id) setState(() => _pressedKey = null);
-    });
-  }
 
   void _toggleBand(bool amMode) {
     if (_isAmMode == amMode) return;
@@ -175,10 +168,10 @@ class _RadioBoomboxStageState extends State<_RadioBoomboxStage> {
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        10,
+        widget.isLandscape ? 12 : 4,
         widget.isLandscape ? 4 : 8,
-        10,
-        widget.isLandscape ? 8 : 16,
+        widget.isLandscape ? 12 : 4,
+        widget.isLandscape ? 8 : 14,
       ),
       child: Center(
         child: Column(
@@ -186,7 +179,7 @@ class _RadioBoomboxStageState extends State<_RadioBoomboxStage> {
           children: [
             Flexible(
               child: _buildAuthenticBoombox(
-                maxWidth: widget.isLandscape ? 840 : 540,
+                maxWidth: widget.isLandscape ? 880 : 620,
               ),
             ),
             if (!widget.isLandscape) ...[
@@ -377,36 +370,19 @@ class _RadioBoomboxStageState extends State<_RadioBoomboxStage> {
                     ),
                   ),
 
-                  // Layer 5: Clickable FM / AM Mode Toggle Switch on real boombox faceplate
+                  // Layer 5: Emphasized FM / AM Mode Toggle Switch on real boombox faceplate
                   Positioned(
-                    left: w * 0.585,
-                    top: h * 0.34,
-                    width: w * 0.10,
-                    height: h * 0.11,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    left: w * 0.560,
+                    top: h * 0.345,
+                    width: w * 0.135,
+                    height: h * 0.105,
+                    child: HardwareKeyCue(
+                      label: _isAmMode ? 'AM' : 'FM',
+                      accent: _isAmMode
+                          ? const Color(0xFFFFA826)
+                          : const Color(0xFF34E57A),
+                      active: true,
                       onTap: () => _toggleBand(!_isAmMode),
-                      child: Align(
-                        alignment: Alignment.topRight,
-                        child: Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _isAmMode
-                                ? const Color(0xFFFFA826)
-                                : const Color(0xFF34E57A),
-                            boxShadow: [
-                              BoxShadow(
-                                color: _isAmMode
-                                    ? const Color(0xFFFFA826)
-                                    : const Color(0xFF34E57A),
-                                blurRadius: 5,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
                     ),
                   ),
 
@@ -427,42 +403,71 @@ class _RadioBoomboxStageState extends State<_RadioBoomboxStage> {
                     ),
                   ),
 
-                  // Mechanical Chrome Piano Keys row with visible depressed press feedback
+                  // Emphasized Mechanical Chrome Piano Keys row right over real bottom keys
                   Positioned(
-                    left: w * 0.335,
-                    top: h * 0.855,
-                    width: w * 0.265,
-                    height: h * 0.125,
+                    left: w * 0.300,
+                    top: h * 0.840,
+                    width: w * 0.340,
+                    height: h * 0.145,
                     child: Row(
                       children: [
-                        _pianoHit('play', flex: 2, active: isPlaying, onTap: () {
-                          widget.stage.tactile.trigger(
-                            TactileEvent.cassetteClunk,
-                          );
-                          unawaited(widget.stage.audioHandler.play());
-                        }),
-                        _pianoHit('rew', onTap: () {
-                          widget.stage.tactile.trigger(TactileEvent.click);
-                          unawaited(widget.stage.audioHandler.skipToPrevious());
-                        }),
-                        _pianoHit('ff', onTap: () {
-                          widget.stage.tactile.trigger(TactileEvent.click);
-                          unawaited(widget.stage.audioHandler.skipToNext());
-                        }),
-                        _pianoHit('eject', onTap: () {
-                          widget.stage.tactile.trigger(
-                            TactileEvent.cassetteClunk,
-                          );
-                          widget.stage.openLibrary();
-                        }),
-                        _pianoHit('pause', active: !isPlaying, onTap: () {
-                          widget.stage.tactile.trigger(TactileEvent.click);
-                          if (isPlaying) {
-                            unawaited(widget.stage.audioHandler.pause());
-                          } else {
-                            unawaited(widget.stage.audioHandler.play());
-                          }
-                        }),
+                        Expanded(
+                          child: HardwareKeyCue(
+                            icon: Icons.skip_previous_rounded,
+                            accent: const Color(0xFFFF6D3A),
+                            onTap: () {
+                              widget.stage.tactile.trigger(TactileEvent.click);
+                              unawaited(
+                                widget.stage.audioHandler.skipToPrevious(),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Expanded(
+                          flex: 2,
+                          child: HardwareKeyCue(
+                            icon: isPlaying
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            accent: const Color(0xFFFF6D3A),
+                            active: isPlaying,
+                            onTap: () {
+                              widget.stage.tactile.trigger(
+                                TactileEvent.cassetteClunk,
+                              );
+                              if (isPlaying) {
+                                unawaited(widget.stage.audioHandler.pause());
+                              } else {
+                                unawaited(widget.stage.audioHandler.play());
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Expanded(
+                          child: HardwareKeyCue(
+                            icon: Icons.skip_next_rounded,
+                            accent: const Color(0xFFFF6D3A),
+                            onTap: () {
+                              widget.stage.tactile.trigger(TactileEvent.click);
+                              unawaited(widget.stage.audioHandler.skipToNext());
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Expanded(
+                          child: HardwareKeyCue(
+                            label: 'LIB',
+                            accent: const Color(0xFFFF6D3A),
+                            onTap: () {
+                              widget.stage.tactile.trigger(
+                                TactileEvent.cassetteClunk,
+                              );
+                              widget.stage.openLibrary();
+                            },
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -470,35 +475,6 @@ class _RadioBoomboxStageState extends State<_RadioBoomboxStage> {
               ),
             );
           },
-        ),
-      ),
-    );
-  }
-
-  Widget _pianoHit(
-    String id, {
-    int flex = 1,
-    bool active = false,
-    required VoidCallback onTap,
-  }) {
-    final pressed = _pressedKey == id || active;
-    return Expanded(
-      flex: flex,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          _flashKey(id);
-          onTap();
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 80),
-          margin: const EdgeInsets.symmetric(horizontal: 1),
-          decoration: BoxDecoration(
-            color: pressed
-                ? Colors.black.withValues(alpha: 0.32)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(2),
-          ),
         ),
       ),
     );

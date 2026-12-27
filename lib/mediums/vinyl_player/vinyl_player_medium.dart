@@ -242,10 +242,10 @@ class _VinylTurntableStageState extends State<_VinylTurntableStage>
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        12,
-        widget.isLandscape ? 4 : 8,
-        12,
-        widget.isLandscape ? 10 : 16,
+        4,
+        widget.isLandscape ? 2 : 4,
+        4,
+        widget.isLandscape ? 6 : 10,
       ),
       child: Center(
         child: LayoutBuilder(

@@ -93,10 +93,13 @@ class PlatformWebAudioPlayer {
   _JsAudioElement? _audio;
   _JsAudioNode? _source;
 
-  // Bus 1 DSP nodes
+  // Bus 1 DSP nodes (6-band sculpted EQ + dual HP/Biquad + saturation + parallel echo & room)
   _JsBiquadFilterNode? _highPass;
-  _JsBiquadFilterNode? _eqLow;
+  _JsBiquadFilterNode? _eqSub;
+  _JsBiquadFilterNode? _eqBass;
+  _JsBiquadFilterNode? _eqLowMid;
   _JsBiquadFilterNode? _eqMid;
+  _JsBiquadFilterNode? _eqPres;
   _JsBiquadFilterNode? _eqHigh;
   _JsBiquadFilterNode? _bassBoost;
 
@@ -179,16 +182,28 @@ class PlatformWebAudioPlayer {
       ..frequency.value = 18.0
       ..q.value = 0.85;
 
-    _eqLow = ctx.createBiquadFilter()
+    _eqSub = ctx.createBiquadFilter()
       ..type = 'lowshelf'
-      ..frequency.value = 115.0;
+      ..frequency.value = 60.0;
+    _eqBass = ctx.createBiquadFilter()
+      ..type = 'peaking'
+      ..frequency.value = 150.0
+      ..q.value = 0.8;
+    _eqLowMid = ctx.createBiquadFilter()
+      ..type = 'peaking'
+      ..frequency.value = 420.0
+      ..q.value = 0.85;
     _eqMid = ctx.createBiquadFilter()
       ..type = 'peaking'
-      ..frequency.value = 1100.0
-      ..q.value = 1.0;
+      ..frequency.value = 1200.0
+      ..q.value = 0.85;
+    _eqPres = ctx.createBiquadFilter()
+      ..type = 'peaking'
+      ..frequency.value = 3200.0
+      ..q.value = 0.85;
     _eqHigh = ctx.createBiquadFilter()
       ..type = 'highshelf'
-      ..frequency.value = 6500.0;
+      ..frequency.value = 7500.0;
     _bassBoost = ctx.createBiquadFilter()
       ..type = 'lowshelf'
       ..frequency.value = 78.0;
@@ -233,9 +248,12 @@ class PlatformWebAudioPlayer {
     // -> split(shaperDry / shaper->shaperWet) -> shaperOut
     // -> compressor (dry) + echoDelay -> echoFeedback -> echoDelay & echoWet -> compressor
     // -> masterGain -> analyser -> destination
-    _highPass!.connect(_eqLow!);
-    _eqLow!.connect(_eqMid!);
-    _eqMid!.connect(_eqHigh!);
+    _highPass!.connect(_eqSub!);
+    _eqSub!.connect(_eqBass!);
+    _eqBass!.connect(_eqLowMid!);
+    _eqLowMid!.connect(_eqMid!);
+    _eqMid!.connect(_eqPres!);
+    _eqPres!.connect(_eqHigh!);
     _eqHigh!.connect(_bassBoost!);
 
     _bassBoost!.connect(_biquadDry!);
@@ -283,8 +301,8 @@ class PlatformWebAudioPlayer {
   }
 
   double _linearGainToDb(double linear) {
-    final safe = linear.clamp(0.2, 2.5);
-    return (20.0 * math.log(safe) / math.ln10).clamp(-15.0, 12.0);
+    final safe = linear.clamp(0.04, 3.5);
+    return (20.0 * math.log(safe) / math.ln10).clamp(-22.0, 14.0);
   }
 
   void _applyPlaybackRate() {
@@ -326,14 +344,20 @@ class PlatformWebAudioPlayer {
         ? profile.lowCutHz.clamp(30.0, 600.0)
         : 18.0;
 
-    // 1. 3-band EQ
+    // 1. 6-band Sculpted Speaker EQ
     if (profile.eqEnabled) {
-      _eqLow?.gain.value = _linearGainToDb(profile.eqBassGain);
+      _eqSub?.gain.value = _linearGainToDb(profile.eqSubGain);
+      _eqBass?.gain.value = _linearGainToDb(profile.eqBassGain);
+      _eqLowMid?.gain.value = _linearGainToDb(profile.eqLowMidGain);
       _eqMid?.gain.value = _linearGainToDb(profile.eqMidGain);
+      _eqPres?.gain.value = _linearGainToDb(profile.eqPresenceGain);
       _eqHigh?.gain.value = _linearGainToDb(profile.eqTrebleGain);
     } else {
-      _eqLow?.gain.value = 0.0;
+      _eqSub?.gain.value = 0.0;
+      _eqBass?.gain.value = 0.0;
+      _eqLowMid?.gain.value = 0.0;
       _eqMid?.gain.value = 0.0;
+      _eqPres?.gain.value = 0.0;
       _eqHigh?.gain.value = 0.0;
     }
 

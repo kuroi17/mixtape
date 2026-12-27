@@ -5,6 +5,7 @@ import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/core/library/lrc_parser.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
+import 'package:mixtape/mediums/shared/hardware_key_cue.dart';
 import 'package:mixtape/mediums/shared/hardware_knob.dart';
 
 /// Wave 3 Medium 10: Studio Karaoke System.
@@ -187,30 +188,29 @@ class _KaraokeStageState extends State<_KaraokeStage> {
 
   Widget _buildPortrait() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 14),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
       child: Column(
         children: [
-          // Top: Authentic Karaoke CRT CD+G Monitor + Floating Chrome Mic Cutout
+          // Top: Full-Width Karaoke DVD/VCR Combo TV (much bigger!) with corner floating chrome mic
           Expanded(
-            flex: 5,
-            child: Row(
+            flex: 6,
+            child: Stack(
+              alignment: Alignment.center,
               children: [
-                Expanded(
-                  flex: 7,
-                  child: Center(child: _buildKaraokeCrtMonitor()),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  flex: 3,
-                  child: Center(child: _buildFloatingChromeMic()),
+                _buildKaraokeCrtMonitor(),
+                Positioned(
+                  right: 2,
+                  bottom: 2,
+                  height: 118,
+                  child: _buildFloatingChromeMic(),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          // Bottom: Authentic Multi-Channel Studio Karaoke Mixer Cutout (all controls live on hardware!)
+          const SizedBox(height: 8),
+          // Bottom: Full-Width Multi-Channel Karaoke Mixer Cutout with clearly emphasized controls
           Expanded(
-            flex: 5,
+            flex: 4,
             child: Center(child: _buildAuthenticMixerPlate()),
           ),
         ],
@@ -370,15 +370,51 @@ class _KaraokeStageState extends State<_KaraokeStage> {
                   ),
                 ),
               ),
-              // Layer 3: Real Front Chin DVD/VCR Transport Buttons (Play/Pause)
+              // Layer 3: Emphasized Front Chin DVD/VCR Transport Buttons on Karaoke TV
               Positioned(
                 left: w * 0.16,
                 top: h * 0.89,
-                width: w * 0.34,
-                height: h * 0.08,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _togglePlayPause,
+                width: w * 0.42,
+                height: h * 0.085,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: HardwareKeyCue(
+                        icon: Icons.skip_previous_rounded,
+                        accent: const Color(0xFFB36BFF),
+                        onTap: () {
+                          widget.stage.tactile.trigger(TactileEvent.click);
+                          unawaited(
+                            widget.stage.audioHandler.skipToPrevious(),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      flex: 2,
+                      child: HardwareKeyCue(
+                        icon: playback.isPlaying
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        label: playback.isPlaying ? 'PAUSE' : 'PLAY',
+                        accent: const Color(0xFFB36BFF),
+                        active: playback.isPlaying,
+                        onTap: _togglePlayPause,
+                      ),
+                    ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: HardwareKeyCue(
+                        icon: Icons.skip_next_rounded,
+                        accent: const Color(0xFFB36BFF),
+                        onTap: () {
+                          widget.stage.tactile.trigger(TactileEvent.click);
+                          unawaited(widget.stage.audioHandler.skipToNext());
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -526,31 +562,54 @@ class _KaraokeStageState extends State<_KaraokeStage> {
                 ),
               ),
 
-              // Layer 5: Channel 1-2 MUTE/PFL keys -> Prev / Next Track
+              // Layer 5: Emphasized Channel 1-4 Keys -> KEY-, KEY+, PREV, NEXT
               Positioned(
-                left: w * 0.095,
-                top: h * 0.505,
-                width: w * 0.06,
-                height: h * 0.075,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    widget.stage.tactile.trigger(TactileEvent.click);
-                    unawaited(widget.stage.audioHandler.skipToPrevious());
-                  },
-                ),
-              ),
-              Positioned(
-                left: w * 0.160,
-                top: h * 0.505,
-                width: w * 0.06,
-                height: h * 0.075,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    widget.stage.tactile.trigger(TactileEvent.click);
-                    unawaited(widget.stage.audioHandler.skipToNext());
-                  },
+                left: w * 0.085,
+                top: h * 0.495,
+                width: w * 0.28,
+                height: h * 0.095,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: HardwareKeyCue(
+                        label: 'KEY-',
+                        accent: const Color(0xFFB36BFF),
+                        onTap: () => _setKeyShiftAbsolute(_keyShiftSemitones - 1),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Expanded(
+                      child: HardwareKeyCue(
+                        label: 'KEY+',
+                        accent: const Color(0xFFB36BFF),
+                        onTap: () => _setKeyShiftAbsolute(_keyShiftSemitones + 1),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Expanded(
+                      child: HardwareKeyCue(
+                        icon: Icons.skip_previous_rounded,
+                        accent: const Color(0xFFFFC933),
+                        onTap: () {
+                          widget.stage.tactile.trigger(TactileEvent.click);
+                          unawaited(
+                            widget.stage.audioHandler.skipToPrevious(),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Expanded(
+                      child: HardwareKeyCue(
+                        icon: Icons.skip_next_rounded,
+                        accent: const Color(0xFFFFC933),
+                        onTap: () {
+                          widget.stage.tactile.trigger(TactileEvent.click);
+                          unawaited(widget.stage.audioHandler.skipToNext());
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
 

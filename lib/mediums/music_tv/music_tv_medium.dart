@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mixtape/core/audio/dsp_profile.dart';
 import 'package:mixtape/core/audio/sfx_haptics_service.dart';
 import 'package:mixtape/mediums/medium_contract.dart';
+import 'package:mixtape/mediums/shared/hardware_key_cue.dart';
 import 'package:mixtape/mediums/shared/hardware_knob.dart';
 import 'package:mixtape/mediums/shared/track_artwork.dart';
 
@@ -179,11 +180,9 @@ class _MusicTvStageState extends State<_MusicTvStage> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        widget.isLandscape ? 16 : 10,
-        6,
-        widget.isLandscape ? 16 : 10,
-        widget.isLandscape ? 10 : 14,
+      padding: EdgeInsets.symmetric(
+        horizontal: widget.isLandscape ? 14 : 4,
+        vertical: 6,
       ),
       child: Center(child: _buildAuthenticPvmMonitor()),
     );
@@ -263,41 +262,39 @@ class _MusicTvStageState extends State<_MusicTvStage> {
                 ),
               ),
 
-              // Layer 4: Left 6 Studio Push-Keys on real PVM bezel
-              // Top row: CH- | CH+ | SMPTE BARS
+              // Layer 4: Emphasized Studio Push-Keys on real PVM bezel
               Positioned(
-                left: w * 0.085,
-                top: h * 0.875,
-                width: w * 0.155,
-                height: h * 0.042,
+                left: w * 0.072,
+                top: h * 0.870,
+                width: w * 0.255,
+                height: h * 0.095,
                 child: Row(
                   children: [
                     Expanded(
-                      child: _pvmKey(onTap: () => _switchChannel(-1)),
+                      child: HardwareKeyCue(
+                        label: 'CH-',
+                        accent: const Color(0xFFFF5C8A),
+                        onTap: () => _switchChannel(-1),
+                      ),
                     ),
+                    const SizedBox(width: 2),
                     Expanded(
-                      child: _pvmKey(onTap: () => _switchChannel(1)),
+                      child: HardwareKeyCue(
+                        label: 'CH+',
+                        accent: const Color(0xFFFF5C8A),
+                        onTap: () => _switchChannel(1),
+                      ),
                     ),
+                    const SizedBox(width: 2),
                     Expanded(
-                      child: _pvmKey(
+                      child: HardwareKeyCue(
+                        label: 'BARS',
+                        accent: const Color(0xFFFF5C8A),
                         active: _showColorBars,
                         onTap: _toggleColorBars,
                       ),
                     ),
                   ],
-                ),
-              ),
-              // Bottom row: Open Library
-              Positioned(
-                left: w * 0.085,
-                top: h * 0.922,
-                width: w * 0.155,
-                height: h * 0.042,
-                child: _pvmKey(
-                  onTap: () {
-                    widget.stage.tactile.trigger(TactileEvent.click);
-                    widget.stage.openLibrary();
-                  },
                 ),
               ),
 
@@ -314,7 +311,7 @@ class _MusicTvStageState extends State<_MusicTvStage> {
                 ),
               ),
               Positioned(
-                left: w * 0.758 - knobDia / 2,
+                left: w * 0.745 - knobDia / 2,
                 top: h * 0.918 - knobDia / 2,
                 child: HardwareRotaryKnob(
                   assetPath: MusicTvMedium._knobAsset,
@@ -329,32 +326,24 @@ class _MusicTvStageState extends State<_MusicTvStage> {
                 ),
               ),
 
-              // Layer 6: Bottom-right square POWER key -> Play / Pause + ON AIR
+              // Layer 6: Emphasized Bottom-right square POWER / PLAY key
               Positioned(
-                left: w * 0.845,
-                top: h * 0.885,
-                width: w * 0.075,
-                height: h * 0.075,
-                child: _pvmKey(active: isPlaying, onTap: _togglePlayPause),
+                left: w * 0.825,
+                top: h * 0.870,
+                width: w * 0.105,
+                height: h * 0.095,
+                child: HardwareKeyCue(
+                  icon: isPlaying
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                  accent: const Color(0xFFFF5C8A),
+                  active: isPlaying,
+                  onTap: _togglePlayPause,
+                ),
               ),
             ],
           );
         },
-      ),
-    );
-  }
-
-  Widget _pvmKey({required VoidCallback onTap, bool active = false}) {
-    return Material(
-      color: active
-          ? const Color(0xFFFF5C8A).withValues(alpha: 0.28)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(3),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(3),
-        splashColor: const Color(0xFFFF5C8A).withValues(alpha: 0.35),
-        highlightColor: Colors.white.withValues(alpha: 0.16),
       ),
     );
   }
