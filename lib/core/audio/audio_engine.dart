@@ -212,10 +212,11 @@ class AudioEngine {
       // Enable bus visualization for FFT & L/R VU meters.
       _setupVisualization();
 
-      // Apply initial DSP profile (limiter on, flat EQ).
+      _initialized = true;
+
+      // Apply initial DSP profile (limiter on, flat EQ) now that engine is initialized.
       _applyFiltersToMusicBus(_dspState.effectiveProfile);
 
-      _initialized = true;
       _emitPlayback(_snapshot.copyWith(isInitialized: true, clearError: true));
       _emitDsp(_dspState);
     } catch (e) {
@@ -592,6 +593,14 @@ class AudioEngine {
     _emitDsp(_dspState);
   }
 
+  void _safeFilter(String label, void Function() fn) {
+    try {
+      fn();
+    } catch (e) {
+      debugPrint('AudioEngine DSP [$label] skipped: $e');
+    }
+  }
+
   void _applyFiltersToMusicBus(DspProfile profile) {
     if (kIsWeb) {
       _webAudio.applyDsp(profile);
@@ -602,131 +611,189 @@ class AudioEngine {
 
     final f = bus.filters;
 
+    final wantBiquad = profile.biquadEnabled && profile.biquadWet > 0.0;
+    final wantEq = profile.eqEnabled || profile.lowCutHz > 25.0;
+    final wantBass =
+        profile.bassBoostEnabled &&
+        profile.bassBoostAmount > 0.0 &&
+        profile.bassBoostWet > 0.0;
+    final wantSat =
+        profile.saturationEnabled &&
+        profile.saturationAmount.abs() > 0.001 &&
+        profile.saturationWet > 0.0;
+    final wantReverb = profile.reverbEnabled && profile.reverbWet > 0.0;
+    final wantEcho = profile.echoEnabled && profile.echoWet > 0.0;
+    final wantPitch = profile.needsPitchFilter;
+    final wantLimiter = profile.limiterEnabled;
+
+    // Pass 1: Deactivate unused filters FIRST so SoLoud's 8-slot bus limit never overflows.
+    if (!wantBiquad && f.biquadFilter.isActive) {
+      _safeFilter('biquad off', () => f.biquadFilter.deactivate());
+    }
+    if (!wantEq && f.parametricEqFilter.isActive) {
+      _safeFilter('eq off', () => f.parametricEqFilter.deactivate());
+    }
+    if (!wantBass && f.bassBoostFilter.isActive) {
+      _safeFilter('bass off', () => f.bassBoostFilter.deactivate());
+    }
+    if (!wantSat && f.waveShaperFilter.isActive) {
+      _safeFilter('sat off', () => f.waveShaperFilter.deactivate());
+    }
+    if (!wantReverb && f.freeverbFilter.isActive) {
+      _safeFilter('reverb off', () => f.freeverbFilter.deactivate());
+    }
+    if (!wantEcho && f.echoFilter.isActive) {
+      _safeFilter('echo off', () => f.echoFilter.deactivate());
+    }
+    if (!wantPitch && f.pitchShiftFilter.isActive) {
+      _safeFilter('pitch off', () => f.pitchShiftFilter.deactivate());
+    }
+    if (!wantLimiter && f.limiterFilter.isActive) {
+      _safeFilter('limiter off', () => f.limiterFilter.deactivate());
+    }
+
+    // Pass 2: Activate and configure all active filters for this medium.
     // 1. Biquad Resonant Filter (LP / HP / BP)
-    if (profile.biquadEnabled && profile.biquadWet > 0.0) {
-      if (!f.biquadFilter.isActive) f.biquadFilter.activate();
-      f.biquadFilter.type().value = profile.biquadMode.soloudValue;
-      f.biquadFilter.frequency().value = profile.biquadFrequencyHz;
-      f.biquadFilter.resonance().value = profile.biquadResonance;
-      f.biquadFilter.wet().value = profile.biquadWet;
-    } else if (f.biquadFilter.isActive) {
-      f.biquadFilter.deactivate();
+    if (wantBiquad) {
+      _safeFilter('biquad', () {
+        if (!f.biquadFilter.isActive) f.biquadFilter.activate();
+        f.biquadFilter.type().value = profile.biquadMode.soloudValue;
+        f.biquadFilter.frequency().value = profile.biquadFrequencyHz.clamp(
+          10.0,
+          16000.0,
+        );
+        f.biquadFilter.resonance().value = profile.biquadResonance.clamp(
+          0.1,
+          20.0,
+        );
+        f.biquadFilter.wet().value = profile.biquadWet.clamp(0.0, 1.0);
+      });
     }
 
     // 2. 4-Band Parametric EQ (Sub-Cut 50 Hz, Bass 120 Hz, Mid 1000 Hz, Treble 7500 Hz)
-    if (profile.eqEnabled || profile.lowCutHz > 25.0) {
-      final wasActive = f.parametricEqFilter.isActive;
-      if (!wasActive) {
-        f.parametricEqFilter.activate();
-        f.parametricEqFilter.numBands().value = 4;
-        f.parametricEqFilter.bandFreq(0).value = 50.0;
-        f.parametricEqFilter.bandFreq(1).value = 120.0;
-        f.parametricEqFilter.bandFreq(2).value = 1000.0;
-        f.parametricEqFilter.bandFreq(3).value = 7500.0;
-        f.parametricEqFilter.bandQ(0).value = 0.7;
-        f.parametricEqFilter.bandQ(1).value = 1.0;
-        f.parametricEqFilter.bandQ(2).value = 1.0;
-        f.parametricEqFilter.bandQ(3).value = 1.0;
-      }
-      f.parametricEqFilter.wet().value = 1.0;
-      final subGain = profile.lowCutHz >= 200
-          ? 0.14
-          : (profile.lowCutHz >= 110
-                ? 0.28
-                : (profile.lowCutHz >= 50 ? 0.58 : 1.0));
-      f.parametricEqFilter.bandGain(0).value = subGain;
-      f.parametricEqFilter.bandGain(1).value = profile.eqEnabled
-          ? profile.eqBassGain
-          : 1.0;
-      f.parametricEqFilter.bandGain(2).value = profile.eqEnabled
-          ? profile.eqMidGain
-          : 1.0;
-      f.parametricEqFilter.bandGain(3).value = profile.eqEnabled
-          ? profile.eqTrebleGain
-          : 1.0;
-    } else if (f.parametricEqFilter.isActive) {
-      f.parametricEqFilter.deactivate();
+    if (wantEq) {
+      _safeFilter('eq', () {
+        if (!f.parametricEqFilter.isActive) {
+          f.parametricEqFilter.activate();
+          f.parametricEqFilter.numBands().value = 4;
+          f.parametricEqFilter.bandFreq(0).value = 50.0;
+          f.parametricEqFilter.bandFreq(1).value = 120.0;
+          f.parametricEqFilter.bandFreq(2).value = 1000.0;
+          f.parametricEqFilter.bandFreq(3).value = 7500.0;
+          f.parametricEqFilter.bandQ(0).value = 0.7;
+          f.parametricEqFilter.bandQ(1).value = 1.0;
+          f.parametricEqFilter.bandQ(2).value = 1.0;
+          f.parametricEqFilter.bandQ(3).value = 1.0;
+        }
+        f.parametricEqFilter.wet().value = 1.0;
+        final subGain = profile.lowCutHz >= 200
+            ? 0.14
+            : (profile.lowCutHz >= 110
+                  ? 0.28
+                  : (profile.lowCutHz >= 50 ? 0.58 : 1.0));
+        f.parametricEqFilter.bandGain(0).value = subGain;
+        f.parametricEqFilter.bandGain(1).value = profile.eqEnabled
+            ? profile.eqBassGain.clamp(0.0, 4.0)
+            : 1.0;
+        f.parametricEqFilter.bandGain(2).value = profile.eqEnabled
+            ? profile.eqMidGain.clamp(0.0, 4.0)
+            : 1.0;
+        f.parametricEqFilter.bandGain(3).value = profile.eqEnabled
+            ? profile.eqTrebleGain.clamp(0.0, 4.0)
+            : 1.0;
+      });
     }
 
     // 3. Bass Boost
-    if (profile.bassBoostEnabled &&
-        profile.bassBoostAmount > 0.0 &&
-        profile.bassBoostWet > 0.0) {
-      if (!f.bassBoostFilter.isActive) f.bassBoostFilter.activate();
-      f.bassBoostFilter.boost().value = profile.bassBoostAmount;
-      f.bassBoostFilter.wet().value = profile.bassBoostWet;
-    } else if (f.bassBoostFilter.isActive) {
-      f.bassBoostFilter.deactivate();
+    if (wantBass) {
+      _safeFilter('bass', () {
+        if (!f.bassBoostFilter.isActive) f.bassBoostFilter.activate();
+        f.bassBoostFilter.boost().value = profile.bassBoostAmount.clamp(
+          0.0,
+          10.0,
+        );
+        f.bassBoostFilter.wet().value = profile.bassBoostWet.clamp(0.0, 1.0);
+      });
     }
 
     // 4. WaveShaper Warm Saturation
-    if (profile.saturationEnabled &&
-        profile.saturationAmount.abs() > 0.001 &&
-        profile.saturationWet > 0.0) {
-      if (!f.waveShaperFilter.isActive) f.waveShaperFilter.activate();
-      f.waveShaperFilter.amount().value = profile.saturationAmount;
-      f.waveShaperFilter.wet().value = profile.saturationWet;
-    } else if (f.waveShaperFilter.isActive) {
-      f.waveShaperFilter.deactivate();
+    if (wantSat) {
+      _safeFilter('sat', () {
+        if (!f.waveShaperFilter.isActive) f.waveShaperFilter.activate();
+        f.waveShaperFilter.amount().value = profile.saturationAmount.clamp(
+          -1.0,
+          1.0,
+        );
+        f.waveShaperFilter.wet().value = profile.saturationWet.clamp(0.0, 1.0);
+      });
     }
 
     // 5. Freeverb (Room / Car Cabin / Karaoke)
-    if (profile.reverbEnabled && profile.reverbWet > 0.0) {
-      if (!f.freeverbFilter.isActive) f.freeverbFilter.activate();
-      f.freeverbFilter.roomSize().value = profile.reverbRoomSize;
-      f.freeverbFilter.damp().value = profile.reverbDamp;
-      f.freeverbFilter.width().value = profile.reverbWidth;
-      f.freeverbFilter.wet().value = profile.reverbWet;
-    } else if (f.freeverbFilter.isActive) {
-      f.freeverbFilter.deactivate();
+    if (wantReverb) {
+      _safeFilter('reverb', () {
+        if (!f.freeverbFilter.isActive) f.freeverbFilter.activate();
+        f.freeverbFilter.roomSize().value = profile.reverbRoomSize.clamp(
+          0.0,
+          1.0,
+        );
+        f.freeverbFilter.damp().value = profile.reverbDamp.clamp(0.0, 1.0);
+        f.freeverbFilter.width().value = profile.reverbWidth.clamp(0.0, 1.0);
+        f.freeverbFilter.wet().value = profile.reverbWet.clamp(0.0, 1.0);
+      });
     }
 
-    // 6. Echo (Karaoke)
-    if (profile.echoEnabled && profile.echoWet > 0.0) {
-      if (!f.echoFilter.isActive) f.echoFilter.activate();
-      f.echoFilter.delay().value = profile.echoDelaySec;
-      f.echoFilter.decay().value = profile.echoDecay;
-      f.echoFilter.wet().value = profile.echoWet;
-    } else if (f.echoFilter.isActive) {
-      f.echoFilter.deactivate();
+    // 6. Echo (Karaoke / Cabin Slapback)
+    if (wantEcho) {
+      _safeFilter('echo', () {
+        if (!f.echoFilter.isActive) f.echoFilter.activate();
+        f.echoFilter.delay().value = profile.echoDelaySec.clamp(0.001, 3.0);
+        f.echoFilter.decay().value = profile.echoDecay.clamp(0.001, 1.0);
+        f.echoFilter.wet().value = profile.echoWet.clamp(0.0, 1.0);
+      });
     }
 
     // 7. Pitch Shift (Karaoke Key Shift + Cassette Wow & Flutter LFO)
-    if (profile.needsPitchFilter) {
-      if (!f.pitchShiftFilter.isActive) f.pitchShiftFilter.activate();
-      f.pitchShiftFilter.wet().value = 1.0;
-      final baseRatio = math
-          .pow(2.0, profile.pitchShiftSemitones / 12.0)
-          .toDouble();
-      if (profile.wowFlutterDepth > 0.0001) {
-        final from = (baseRatio * (1.0 - profile.wowFlutterDepth)).clamp(
-          0.5,
-          2.0,
-        );
-        final to = (baseRatio * (1.0 + profile.wowFlutterDepth)).clamp(
-          0.5,
-          2.0,
-        );
-        f.pitchShiftFilter.shift().oscillateFilterParameter(
-          from: from,
-          to: to,
-          time: Duration(milliseconds: profile.wowFlutterPeriodMs),
-        );
-      } else {
-        f.pitchShiftFilter.shift().value = baseRatio.clamp(0.5, 2.0);
-      }
-    } else if (f.pitchShiftFilter.isActive) {
-      f.pitchShiftFilter.deactivate();
+    if (wantPitch) {
+      _safeFilter('pitch', () {
+        if (!f.pitchShiftFilter.isActive) f.pitchShiftFilter.activate();
+        f.pitchShiftFilter.wet().value = 1.0;
+        final baseRatio = math
+            .pow(2.0, profile.pitchShiftSemitones / 12.0)
+            .toDouble();
+        if (profile.wowFlutterDepth > 0.0001) {
+          final from = (baseRatio * (1.0 - profile.wowFlutterDepth)).clamp(
+            0.5,
+            2.0,
+          );
+          final to = (baseRatio * (1.0 + profile.wowFlutterDepth)).clamp(
+            0.5,
+            2.0,
+          );
+          f.pitchShiftFilter.shift().oscillateFilterParameter(
+            from: from,
+            to: to,
+            time: Duration(milliseconds: profile.wowFlutterPeriodMs),
+          );
+        } else {
+          f.pitchShiftFilter.shift().value = baseRatio.clamp(0.5, 2.0);
+        }
+      });
     }
 
     // 8. Output Protection Limiter (always prevents clipping)
-    if (profile.limiterEnabled) {
-      if (!f.limiterFilter.isActive) f.limiterFilter.activate();
-      f.limiterFilter.wet().value = 1.0;
-      f.limiterFilter.threshold().value = profile.limiterThresholdDb;
-      f.limiterFilter.outputCeiling().value = profile.limiterCeilingDb;
-    } else if (f.limiterFilter.isActive) {
-      f.limiterFilter.deactivate();
+    if (wantLimiter) {
+      _safeFilter('limiter', () {
+        if (!f.limiterFilter.isActive) f.limiterFilter.activate();
+        f.limiterFilter.wet().value = 1.0;
+        f.limiterFilter.threshold().value = profile.limiterThresholdDb.clamp(
+          -60.0,
+          0.0,
+        );
+        f.limiterFilter.outputCeiling().value = profile.limiterCeilingDb.clamp(
+          -60.0,
+          0.0,
+        );
+      });
     }
   }
 
